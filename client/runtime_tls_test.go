@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	goruntime "runtime"
 	"testing"
 	"time"
@@ -309,4 +310,30 @@ func systemCAPool(t testing.TB) *x509.CertPool {
 	require.NoError(t, err)
 
 	return pool
+}
+
+func TestTLSTransportProxyFromEnvironment(t *testing.T) {
+	// http.ProxyFromEnvironment reads the environment once per process,
+	// so the test checks which function is wired instead of setting HTTPS_PROXY.
+	wantProxy := reflect.ValueOf(http.ProxyFromEnvironment).Pointer()
+
+	t.Run("TLSTransport", func(t *testing.T) {
+		rt, err := TLSTransport(TLSClientOptions{})
+		require.NoError(t, err)
+
+		transport, ok := rt.(*http.Transport)
+		require.TrueT(t, ok)
+		require.NotNil(t, transport.Proxy)
+		assert.EqualT(t, wantProxy, reflect.ValueOf(transport.Proxy).Pointer())
+	})
+
+	t.Run("TLSClient", func(t *testing.T) {
+		client, err := TLSClient(TLSClientOptions{})
+		require.NoError(t, err)
+
+		transport, ok := client.Transport.(*http.Transport)
+		require.TrueT(t, ok)
+		require.NotNil(t, transport.Proxy)
+		assert.EqualT(t, wantProxy, reflect.ValueOf(transport.Proxy).Pointer())
+	})
 }

@@ -166,17 +166,26 @@ func TLSClientAuth(opts TLSClientOptions) (*tls.Config, error) {
 	return cfg, nil
 }
 
-// TLSTransport creates a [http.RoundTripper] for a client transport,suitable for mutual TLS auth.
+// TLSTransport creates a [http.RoundTripper] for a client transport, suitable for mutual TLS auth.
+//
+// The transport reads its proxy from the environment, as [http.DefaultTransport] does:
+// HTTP_PROXY for http requests, HTTPS_PROXY for https requests, and NO_PROXY.
+// See [http.ProxyFromEnvironment].
 func TLSTransport(opts TLSClientOptions) (http.RoundTripper, error) {
 	cfg, err := TLSClientAuth(opts)
 	if err != nil {
 		return nil, err
 	}
 
-	return &http.Transport{TLSClientConfig: cfg}, nil
+	return &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		TLSClientConfig: cfg,
+	}, nil
 }
 
 // TLSClient creates a [http.Client] for mutual auth.
+//
+// Its transport comes from [TLSTransport], and reads its proxy from the environment.
 func TLSClient(opts TLSClientOptions) (*http.Client, error) {
 	transport, err := TLSTransport(opts)
 	if err != nil {
