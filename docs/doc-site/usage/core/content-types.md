@@ -36,6 +36,38 @@ The CSV and bytestream factories accept option functions (e.g.
 reader). See the [godoc](https://pkg.go.dev/github.com/go-openapi/runtime)
 for the full option list.
 
+## What each consumer decodes into
+
+A consumer receives the body and a target value. Each built-in consumer
+accepts only some targets, and returns an error for the others:
+
+| Consumer             | Accepted targets                                                                                                                                                 |
+|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `JSONConsumer`       | anything `encoding/json` decodes into. It calls `UseNumber`, so a number decoded into `any` becomes a `json.Number`.                                             |
+| `XMLConsumer`        | anything `encoding/xml` decodes into.                                                                                                                           |
+| `YAMLConsumer`       | anything `go.yaml.in/yaml/v3` decodes into.                                                                                                                     |
+| `TextConsumer`       | `*string`, `encoding.TextUnmarshaler`. An empty body leaves the target unchanged.                                                                                |
+| `ByteStreamConsumer` | `io.ReaderFrom`, `io.Writer` (the body is copied, not buffered), `encoding.BinaryUnmarshaler`, `*[]byte`, `*string`, and `*any` holding a `string` or `[]byte`.  |
+| `CSVConsumer`        | `*csv.Writer`, `runtime.CSVWriter`, `io.Writer`, `io.ReaderFrom`, `encoding.BinaryUnmarshaler`, `*[][]string`, `*[]byte`, `*string`.                             |
+
+The client picks the consumer from the `Content-Type` of the response,
+and the target from the operation. A mismatch fails with an error such
+as:
+
+```text
+(*bytes.Buffer) is not supported by the TextConsumer, can be resolved by supporting TextUnmarshaler interface
+```
+
+This happens when you download a file into an `io.Writer` and the server
+sends `text/plain`: the text consumer cannot write to the writer.
+Register the byte stream consumer for that type. It also fills a
+`*string`, so operations that return plain text keep working:
+
+```go
+rt := client.New(host, basePath, schemes)
+rt.Consumers[runtime.TextMime] = runtime.ByteStreamConsumer()
+```
+
 ## Registering codecs on a server
 
 The server side keeps two `map[mediaType]Consumer` / `…Producer` lookups,

@@ -128,6 +128,44 @@ cancellation in multipart upload goroutine`. Cancelling the context
 mid-upload now stops the writer goroutine cleanly instead of leaking
 it for the lifetime of the connection.
 
+## Reading response headers the spec does not declare
+
+A generated client copies into the response type only the headers the
+spec declares. To read another header, wrap `op.Reader` with a
+[`runtime.ClientResponseReaderFunc`](https://pkg.go.dev/github.com/go-openapi/runtime#ClientResponseReaderFunc).
+The reader gets the `runtime.ClientResponse`, whose `GetHeader` and
+`GetHeaders` read any header:
+
+```go
+// readHeader copies a response header the spec does not declare into dst.
+func readHeader(name string, dst *string) func(*runtime.ClientOperation) {
+	return func(op *runtime.ClientOperation) {
+		next := op.Reader
+		op.Reader = runtime.ClientResponseReaderFunc(func(resp runtime.ClientResponse, cons runtime.Consumer) (any, error) {
+			*dst = resp.GetHeader(name)
+			return next.ReadResponse(resp, cons)
+		})
+	}
+}
+```
+
+Generated operation methods accept such a function as a `ClientOption`:
+
+```go
+var traceID string
+resp, err := api.Things.GetThing(params, readHeader("X-Trace-Id", &traceID))
+```
+
+Without a generated client, call `readHeader("X-Trace-Id", &traceID)(op)`
+before `SubmitContext`. The wrapper also runs for error responses.
+
+To act on every response of the runtime, replace the adapter that turns
+the `*http.Response` into a `runtime.ClientResponse` with
+`rt.SetResponseReader(func(*http.Response) runtime.ClientResponse)`.
+Your function then sees the raw response, and must return a full
+`runtime.ClientResponse` implementation (`Code`, `Message`, `GetHeader`,
+`GetHeaders`, `Body`).
+
 ## Migration from the legacy form
 
 If your codebase calls `Submit` and stashes contexts on `op.Context`

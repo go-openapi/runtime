@@ -71,10 +71,18 @@ compressor in turn.
 
 ## Client-side
 
-`net/http`'s default transport auto-decodes `gzip` responses, but
-not `br` / `zstd` / `deflate`. Clients that need broader decoding
-can wrap their `http.RoundTripper` with a decoder;
+`net/http`'s default transport sends `Accept-Encoding: gzip` and
+decodes `gzip` responses by itself, but only when the request has no
+`Accept-Encoding` header of its own. If you set the header yourself
+(for example with a header parameter declared in the spec, or with
+`SetHeaderParam` in a params writer), Go leaves the body compressed.
+The JSON consumer then fails with
+`invalid character '\x1f' looking for beginning of value`. Remove
+`Accept-Encoding` from the spec and let the transport handle it.
+
+The transport does not decode `br` / `zstd` / `deflate`. Clients that
+need broader decoding can wrap their `http.RoundTripper` with a decoder;
 [`github.com/klauspost/compress`](https://github.com/klauspost/compress)
-provides primitives suitable for that purpose. The
-`go-openapi/runtime` client (`client.Runtime`) accepts a custom
-transport via its configuration, so the same pattern applies.
+provides primitives suitable for that purpose. Set the wrapped
+transport on `rt.Transport` before the first call (see
+[custom `RoundTripper`](../../../client/transport/#custom-roundtripper--headers-on-every-request)).
