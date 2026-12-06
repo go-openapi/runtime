@@ -54,11 +54,11 @@ your OAuth provider.
 |-------------------------------|------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `WithUIBasePath(string)`      | Base path the UI is served from. Slash is prepended if missing.                          | `/`                                                                                                                                                                                                                  |
 | `WithUIPath(string)`          | Sub-path under the base path (final URL: `{base}/{path}`).                               | `docs`                                                                                                                                                                                                               |
-| `WithUITitle(string)`         | HTML `<title>` of the rendered page.                                                     | `API documentation`                                                                                                                                                                                                  |
+| `WithUITitle(string)`         | HTML `<title>` of the rendered page.                                                     | `API Documentation`                                                                                                                                                                                                  |
 | `WithUIAssetsURL(string)`     | URL of the JS bundle for the UI.                                                         | Redoc → `https://cdn.jsdelivr.net/npm/redoc@3/bundles/redoc.standalone.js`<br/>RapiDoc → `https://unpkg.com/rapidoc/dist/rapidoc-min.js`<br/>Swagger UI → `https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js`     |
 | `WithUITemplate(tpl)`         | Replace the bundled HTML template entirely (`~string` or `~[]byte`).                     | bundled minimal template                                                                                                                                                                                             |
 | `WithSpecURL(string)`         | URL the UI fetches the spec from.                                                        | `/swagger.json`                                                                                                                                                                                                      |
-| `WithSwaggerUIOptions(opts)`  | Pass-through for Swagger-UI-specific knobs (OAuth2 client id, layout, …).                | zero value                                                                                                                                                                                                           |
+| `WithSwaggerUIOptions(opts)`  | Swagger UI only: asset URLs, favicons, OAuth2 callback URL (see below).                  | zero value                                                                                                                                                                                                           |
 
 `WithUITemplate` panics at request time if the supplied template fails
 to parse or execute — fail loud, not silent. Reference docs for the
@@ -67,6 +67,35 @@ templates each UI accepts:
 - Redoc: <https://github.com/Redocly/redoc/blob/main/docs/deployment/html.md>
 - RapiDoc: <https://github.com/rapi-doc/RapiDoc>
 - Swagger UI: <https://github.com/swagger-api/swagger-ui>
+
+### Swagger UI options — `docui.SwaggerUIOptions`
+
+`WithSwaggerUIOptions` takes a `docui.SwaggerUIOptions` struct. Redoc
+and RapiDoc ignore it. An empty field keeps its default.
+
+| Field               | Purpose                                                    | Default                                                       |
+|---------------------|------------------------------------------------------------|---------------------------------------------------------------|
+| `SwaggerPresetURL`  | URL of the standalone preset script.                       | `https://unpkg.com/swagger-ui-dist/swagger-ui-standalone-preset.js` |
+| `SwaggerStylesURL`  | URL of the style sheet.                                    | `https://unpkg.com/swagger-ui-dist/swagger-ui.css`            |
+| `Favicon16`         | URL of the 16x16 favicon.                                  | `https://unpkg.com/swagger-ui-dist/favicon-16x16.png`         |
+| `Favicon32`         | URL of the 32x32 favicon.                                  | `https://unpkg.com/swagger-ui-dist/favicon-32x32.png`         |
+| `OAuth2CallbackURL` | `oauth2RedirectUrl` passed to Swagger UI.                  | `{base}/{path}/oauth2-callback`                               |
+
+Set both favicons. If either `Favicon16` or `Favicon32` is empty, the
+page uses both defaults:
+
+```go
+mw := docui.UseSwaggerUI(
+    docui.WithSwaggerUIOptions(docui.SwaggerUIOptions{
+        Favicon16: "/static/favicon-16x16.png",
+        Favicon32: "/static/favicon-32x32.png",
+    }),
+)
+```
+
+The page links the icons; serve the image files yourself, or use
+absolute URLs. Redoc and RapiDoc have no favicon option: give them
+your own page with `WithUITemplate`.
 
 ### Redoc v2
 
@@ -91,6 +120,35 @@ If you want the spec path the UIs use to stay in sync with the path
 the spec is served from:
 
 {{< code file="standalone/docui/main.go" lang="go" region="pathFromOptions" >}}
+
+## Replacing the docs page of a go-swagger server
+
+A go-swagger generated server serves its doc UI through
+`Context.APIHandler` (Redoc) or `Context.APIHandlerSwaggerUI` (Swagger
+UI, with `api.UseSwaggerUI()`), with default options. Neither takes
+options from your code. To change the page, serve your own at the same
+path in `setupGlobalMiddleware` of `configure_{name}.go`. It wraps the
+generated handler, so your page answers first:
+
+```go
+import "github.com/go-openapi/runtime/server-middleware/docui"
+
+func setupGlobalMiddleware(handler http.Handler) http.Handler {
+    swaggerUI := docui.UseSwaggerUI(
+        docui.WithUIBasePath("/api"), // the basePath of your spec
+        docui.WithUITitle("My API"),
+        docui.WithSwaggerUIOptions(docui.SwaggerUIOptions{
+            Favicon16: "/static/favicon-16x16.png",
+            Favicon32: "/static/favicon-32x32.png",
+        }),
+    )
+
+    return swaggerUI(handler)
+}
+```
+
+The page answers at `/api/docs` and loads the spec from
+`/swagger.json`, which the generated handler still serves.
 
 ## Putting it together
 

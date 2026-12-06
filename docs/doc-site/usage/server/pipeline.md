@@ -95,6 +95,28 @@ type satisfying the interface works). Reach for
 `NewRoutableContextWithAnalyzedSpec` if you have already produced an
 `*analysis.Spec` and want to avoid the second analysis pass.
 
+With a `nil` router, all three constructors leave the router unset.
+`Context.RoutesHandler` and the `Context.APIHandler*` methods build
+the `DefaultRouter` when you first call them. Until then,
+`Context.LookupRoute`, `Context.RouteInfo` and `Context.AllowedMethods`
+panic with a nil pointer dereference. If you call them yourself, build
+the handler first:
+
+```go
+ctx := middleware.NewContext(spec, api, nil)
+handler := ctx.APIHandler(nil) // builds the router
+
+route, ok := ctx.LookupRoute(req) // safe from here on
+```
+
+or pass a router to the constructor:
+
+```go
+ctx := middleware.NewRoutableContext(spec, myAPI, middleware.DefaultRouter(spec, myAPI))
+```
+
+`NewContext` has no such option: its `RoutableAPI` is internal.
+
 ### Two implementations the runtime sees in practice
 
 The runtime ships **one** `RoutableAPI` implementation —
@@ -153,6 +175,7 @@ func (o *GetOrder) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
     var Params = NewGetOrderParams()
     uprinc, aCtx, err := o.Context.Authorize(r, route)        // ← security
     if err != nil { o.Context.Respond(rw, r, route.Produces, route, err); return }
+    if aCtx != nil { *r = *aCtx }                              // ← copies the principal into r
     // …
 
     if err := o.Context.BindValidRequest(r, route, &Params); err != nil { // ← bind+validate
@@ -187,6 +210,13 @@ take one:
 | `Context.APIHandler(builder, opts…)`                 | Mounts the routes plus the default Swagger UI / spec serve middleware.  |
 | `Context.APIHandlerWithUI(builder, ui, opts…)`       | Same, but pick the UI flavour (`docui.SwaggerUI` / `RapiDoc` / `Redoc`).|
 | `Context.RoutesHandler(builder)`                     | Just the routes — no UI middleware. Useful when you mount under your own mux. |
+
+The `Builder` wraps the routes only. `APIHandlerWithUI` returns, in
+effect, `docui.UseSpec(ui(RoutesHandler(builder)))`: the doc UI
+(`{basePath}/docs` by default) and the spec document (`/swagger.json`) answer
+before the request reaches the router or your `Builder`. To put
+authentication, CORS or logging in front of those two paths, wrap the
+handler that `APIHandler*` returns instead.
 
 A typical pattern with the [`justinas/alice`](https://github.com/justinas/alice)
 middleware library — log, rate-limit, then hand off to the runtime:
@@ -227,4 +257,15 @@ middleware can read it without re-doing the work:
 | `middleware.SecurityPrincipalFrom(r) any`                       | the principal returned by `Authorize`   |
 | `middleware.SecurityScopesFrom(r) []string`                     | the union of scopes for the matched scheme |
 
-Use these inside extra middleware mounted via `Builder`.
+Each helper reads the request it is given. A stage that stores a value
+passes a new request on, so code holding an earlier request reads
+`nil`.
+
+A `Builder` middleware gets the routed request: `MatchedRouteFrom`
+works there. Security runs later, inside the route handler, so
+`SecurityPrincipalFrom` returns `nil` before `next.ServeHTTP`. After
+`next.ServeHTTP` returns, a go-swagger generated server has copied the
+principal into the `Builder`'s request (`*r = *aCtx` above); the
+untyped API has not. See
+[security / reading the principal back](../security/#reading-the-principal-back)
+for each case and for a way to log the principal from outer middleware.
