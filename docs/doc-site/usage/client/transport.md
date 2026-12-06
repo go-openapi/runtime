@@ -31,6 +31,12 @@ or want to share a client across runtimes.
 `schemes` lists allowed URL schemes (`"https"`, `"http"`); the runtime
 picks one when building a request, preferring HTTPS.
 
+`New` does not build the `*http.Client` right away. On the first
+submit, `Runtime` builds it once from `rt.Transport` and `rt.Jar`.
+Set `rt.Transport` before the first call: later changes are ignored.
+`NewWithClient` uses your client as it is and ignores `rt.Transport`;
+configure the `Transport` of that `*http.Client` instead.
+
 ## What `New` sets up for you
 
 | Field                      | Default                                                                                   |
@@ -46,6 +52,50 @@ custom codec for a vendor JSON content type that the client will
 encounter on responses.
 
 {{< code file="client/transport/main.go" lang="go" region="registerVendorCodec" >}}
+
+## Custom `RoundTripper` — headers on every request
+
+To add a header to every request (`User-Agent`, a request id, a
+signature), wrap the transport in your own `http.RoundTripper`:
+
+```go
+// headerTransport adds a header to every request.
+type headerTransport struct {
+	next http.RoundTripper
+}
+
+func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context()) // a RoundTripper must not modify its input
+	req.Header.Set("User-Agent", "my-tool/1.0")
+	return t.next.RoundTrip(req)
+}
+
+rt := client.New(host, basePath, schemes)
+rt.Transport = headerTransport{next: rt.Transport}
+```
+
+Set `rt.Transport` before the first call. With `NewWithClient`, set the
+`Transport` field of your `*http.Client` instead: the runtime ignores
+`rt.Transport` then.
+
+`RoundTrip` gets the final request, after the auth writers ran, so it
+can also sign the request. The request carries the context of the
+call: a tracer other than OpenTelemetry can inject its propagation
+headers here.
+
+Without a round tripper, a `runtime.ClientAuthInfoWriterFunc` on
+`rt.DefaultAuthentication` can set headers too:
+
+```go
+rt.DefaultAuthentication = runtime.ClientAuthInfoWriterFunc(func(r runtime.ClientRequest, _ strfmt.Registry) error {
+	return r.SetHeaderParam("X-Request-Id", newRequestID())
+})
+```
+
+The runtime calls `DefaultAuthentication` only for operations that
+have no `AuthInfo` of their own, and skips it when the request already
+has an `Authorization` header. It replaces any default credentials:
+use `client.Compose(client.BearerToken(token), requestID)` to send both.
 
 ## TLS — `TLSClientAuth` and `TLSClientOptions`
 
@@ -67,31 +117,65 @@ Option highlights (the full struct is in the godoc):
 
 `TLSClientAuth` always returns a config with `MinVersion = TLS 1.2`.
 
+Two shortcuts wrap `TLSClientAuth`:
+[`TLSTransport`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSTransport)
+returns an `http.RoundTripper`, and
+[`TLSClient`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSClient)
+returns an `*http.Client` for `NewWithClient`. Both build a bare
+`&http.Transport{TLSClientConfig: cfg}`, like the example above. That
+transport has none of the `http.DefaultTransport` settings: no `Proxy`
+(it ignores `HTTPS_PROXY`), no `IdleConnTimeout`, no handshake timeout.
+To keep them, set the config on a copy of the default transport:
+
+```go
+tr := http.DefaultTransport.(*http.Transport).Clone()
+tr.TLSClientConfig = tlsCfg
+
+rt := client.New("api.internal", "/v1", []string{"https"})
+rt.Transport = tr
+```
+
 ## Timeouts
 
-Two layers of timeout apply:
+Three settings bound a call:
 
-1. **Per-request timeout** — set via the operation's
-   `Params.SetTimeout(d)` (any generated parameter type implements this).
-   This becomes the deadline of the request `context.Context` derived
-   inside `BuildHTTPContext` (see [requests](../requests/)).
-2. **HTTP client timeout** — set on the `*http.Client` you pass to
+1. **`DefaultTimeout`**: a package-level variable, `30 * time.Second`.
+   The runtime sets it as the timeout of every request, before the
+   params writer runs. Generated `NewXxxParams()` constructors copy it
+   into the params too. Change it before you build params to change the
+   default for the whole program: `client.DefaultTimeout = 5 * time.Second`.
+2. **Per-request timeout**: the params writer calls `SetTimeout(d)` on
+   the request, which replaces the default. Generated params do this
+   with the value of `WithTimeout(d)`. A params struct built as a
+   literal (`&XxxParams{}`) has a zero timeout, which means no timeout.
+   The timeout becomes the deadline of the request `context.Context`
+   derived inside `BuildHTTPContext` (see [requests](../requests/)). If
+   the context you pass already has an earlier deadline, that one wins.
+3. **HTTP client timeout**: set on the `*http.Client` you pass to
    `NewWithClient`. This is the standard `Client.Timeout` field; it
    applies regardless of the per-request value.
-
-There is also a package-level
-`DefaultTimeout = 30 * time.Second`. It is **not** wired up
-automatically; it exists for callers building their own `*http.Client`
-that want to use the same default the runtime advertises.
 
 {{< code file="client/transport/main.go" lang="go" region="timeoutClient" >}}
 
 ## Proxy
 
 Proxy configuration lives on the underlying `*http.Transport`, not on
-`Runtime`. Two common patterns:
+`Runtime`. `client.New` uses `http.DefaultTransport`, which reads the
+proxy from the environment with `http.ProxyFromEnvironment`:
 
-1. Honour `HTTPS_PROXY` / `HTTP_PROXY` (default behaviour anyway):
+- `HTTPS_PROXY` applies to `https://` URLs only, and `HTTP_PROXY` to
+  `http://` URLs only. If your API uses `https`, setting `HTTP_PROXY`
+  has no effect.
+- Hosts listed in `NO_PROXY` go direct.
+- Requests to `localhost` and loopback addresses never use the proxy.
+- Go reads these variables once, on the first request. Set them before
+  the process starts.
+
+A transport you build yourself has no proxy unless you set one. This
+includes `TLSTransport`, `TLSClient` and the mutual TLS example above.
+Two common patterns:
+
+1. Honour `HTTPS_PROXY` / `HTTP_PROXY`:
 
 {{< code file="client/transport/main.go" lang="go" region="proxyFromEnv" >}}
 
@@ -123,7 +207,24 @@ go through `httputil.DumpRequest` / `DumpResponse`):
 - Call `rt.SetDebug(true)` at runtime.
 
 `rt.SetLogger(myLogger)` swaps the destination away from the default
-standard-library logger.
+logger, which writes to `os.Stderr`.
+
+The dump changes how connections are reused. `httputil.DumpResponse`
+reads the whole response body into memory, so the connection goes back
+to the idle pool when the body is closed. Without the dump, the JSON
+decoder may stop before the end of the body, and Go closes the
+connection instead. If connections are reused only when `DEBUG` is set,
+call [`EnableConnectionReuse`](#keepalive--enableconnectionreuse). The
+dump skips the body of `application/octet-stream` responses, and does
+not read it.
+
+`rt.Trace = true` logs the life of the connection instead of the bytes:
+DNS, dial, TLS handshake, reuse of an idle connection, time to first
+byte, and a summary line per request. It writes through the same
+logger, with a `[trace] ` prefix. A line such as
+`GotConn(reused=true, idle=true, idle-time=...)` shows a connection taken
+from the idle pool. `Trace` does not read `SWAGGER_DEBUG` or `DEBUG`;
+set it in code.
 
 For most production debugging you'll get more value out of the
 [OpenTelemetry tracing](../tracing/) than from raw dumps.

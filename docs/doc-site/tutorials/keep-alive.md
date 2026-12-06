@@ -32,12 +32,13 @@ requests that follow a quiet period:
    most NAT timeouts.
 2. **If you replaced the Transport** (for TLS config, a proxy, etc.),
    you almost certainly lost those defaults. Reinstate them.
-3. **On Go 1.23+, set an explicit
-   [`net.Dialer.KeepAliveConfig`](https://pkg.go.dev/net#Dialer)** —
-   the bare `KeepAlive` field only sets the probe *interval*, not the
-   *idle delay before probing starts*. On Linux the kernel default for
-   the idle delay is often **7200 seconds** (two hours), so probes
-   never fire before a 350s NAT timeout drops your conntrack.
+3. **Know what the dialer sets.** Go sets the TCP keepalive timers on
+   every socket it dials; the kernel `tcp_keepalive_*` defaults do not
+   apply. `net.Dialer{KeepAlive: 30 * time.Second}` sends the first
+   probe after 30 seconds of silence, then one every 15 seconds. To
+   choose all three values, use
+   [`net.Dialer.KeepAliveConfig`](https://pkg.go.dev/net#Dialer)
+   (Go 1.23+).
 4. **Do not** reach for
    [`Runtime.EnableConnectionReuse`](https://pkg.go.dev/github.com/go-openapi/runtime/client#Runtime.EnableConnectionReuse).
    The name is misleading — it does not control TCP keepalive or NAT
@@ -93,7 +94,7 @@ concerns; the fourth is the kernel/TCP one.
 | `http.Transport.DisableKeepAlives` | HTTP | `false` (keep-alive on) | Whether a TCP conn serves more than one HTTP request |
 | `http.Transport.MaxIdleConns` / `MaxIdleConnsPerHost` | HTTP | 100 / 2 | Idle-pool sizing |
 | `http.Transport.IdleConnTimeout` | HTTP | 90s | How long an idle conn stays in the pool before close |
-| `net.Dialer.KeepAlive` (+ `KeepAliveConfig` on Go 1.23+) | TCP | 30s | Whether and how the kernel sends keepalive probes on dialled connections |
+| `net.Dialer.KeepAlive` (+ `KeepAliveConfig` on Go 1.23+) | TCP | 30s in `http.DefaultTransport`; 15s for a zero `net.Dialer` | Idle time before the kernel sends the first keepalive probe on a dialled connection |
 
 If you only remember one thing: **HTTP-layer settings decide whether the
 runtime *reuses* a connection. TCP-layer settings decide whether a
@@ -112,7 +113,7 @@ DefaultTransport = &http.Transport{
     Proxy:                 http.ProxyFromEnvironment,
     DialContext: (&net.Dialer{
         Timeout:   30 * time.Second,
-        KeepAlive: 30 * time.Second, // TCP keepalive interval
+        KeepAlive: 30 * time.Second, // idle time before the first TCP keepalive probe
     }).DialContext,
     ForceAttemptHTTP2:     true,
     MaxIdleConns:          100,
@@ -126,9 +127,9 @@ Read the way most cloud-deployed Go services need it:
 
 - `IdleConnTimeout = 90s` is less than the AWS NAT 350s timeout, so an
   idle pooled connection is closed by Go before NAT drops it.
-- `Dialer.KeepAlive = 30s` enables TCP keepalive probes every 30s, so
-  *active* connections survive long NAT timeouts even when the
-  application isn't sending data.
+- `Dialer.KeepAlive = 30s` enables TCP keepalive probes after 30s of
+  silence, then every 15s, so *active* connections survive long NAT
+  timeouts even when the application isn't sending data.
 
 For typical cases, these defaults are correct. **You only need to think
 about this if you replaced the Transport, or if your environment has an
@@ -143,8 +144,13 @@ request. Three things to know:
 2. Replacing `rt.Transport = ...` with a custom transport
    **completely overrides** the defaults — you inherit nothing unless
    you copy what `http.DefaultTransport` sets.
-3. `Runtime.SetDebug(true)` does not affect keep-alive at all — it
-   only logs requests/responses.
+3. `Runtime.SetDebug(true)` does not touch TCP keepalive, but it
+   changes HTTP connection reuse. The debug dump
+   (`httputil.DumpResponse`) reads the whole response body, so the
+   connection goes back to the idle pool. Without it, the JSON decoder
+   may stop before the end of the body, and Go closes a connection whose
+   body was not read to the end. If connections are reused only with `DEBUG` set, call
+   `EnableConnectionReuse` (below).
 
 ### The misnomer — `Runtime.EnableConnectionReuse`
 
@@ -239,20 +245,24 @@ rt.Transport = &http.Transport{
 }
 ```
 
-The single most common bug is omitting the `Dialer`. A literal of the
-form `&http.Transport{TLSClientConfig: ...}` with no `DialContext`
-uses Go's net default dialler, which has **no keepalive at all**.
+The single most common bug is a bare literal of the form
+`&http.Transport{TLSClientConfig: ...}`. It still gets TCP keepalive
+from Go's zero `net.Dialer` (first probe after 15s), but it loses the
+rest: `IdleConnTimeout` is zero, so idle connections stay in the pool
+with no time limit, and there is no `Proxy` and no
+`TLSHandshakeTimeout`. `client.TLSTransport` and `client.TLSClient`
+build exactly this literal.
 
 ### Explicit `KeepAliveConfig` (Go 1.23+)
 
-The bare `net.Dialer.KeepAlive` field sets the probe interval. On Linux,
-the kernel does not start sending probes until a separate idle delay
-elapses, and that idle delay defaults to **7200 seconds** at the
-`tcp_keepalive_time` sysctl. With AWS NAT's 350s timeout, the probes
-never start in time.
+Go sets the keepalive timers on each socket it dials, so the kernel
+sysctls (`tcp_keepalive_time`, often 7200 seconds) do not apply. The
+bare `net.Dialer.KeepAlive` field sets the idle delay before the first
+probe; Go then uses its defaults of 15 seconds between probes and 9
+missed probes before it drops the connection.
 
-Go 1.23 introduced `net.Dialer.KeepAliveConfig`, which lets you set the
-idle delay explicitly so the kernel does not depend on `tcp_keepalive_time`:
+Go 1.23 introduced `net.Dialer.KeepAliveConfig`, which sets all three
+values:
 
 ```go
 DialContext: (&net.Dialer{
@@ -291,13 +301,14 @@ When you suspect a keep-alive issue:
   application; if it is `*http.Transport`, inspect `IdleConnTimeout`
   and the dialler's `KeepAlive` / `KeepAliveConfig`. Many subtle bugs
   vanish at this step.
-- **Use `httptrace`.** The stdlib's
-  [`net/http/httptrace`](https://pkg.go.dev/net/http/httptrace) package
-  surfaces the connection lifecycle — `GotConn`, `PutIdleConn`,
-  `ConnectStart`, `TLSHandshakeStart`, etc. When you see `GotConn`
-  with `Reused: true` immediately followed by a hang, you have caught
-  a stale pooled connection. (Future runtime versions may surface
-  this via a built-in helper; see the roadmap.)
+- **Set `rt.Trace = true`.** The runtime then logs the connection
+  lifecycle of each request through
+  [`net/http/httptrace`](https://pkg.go.dev/net/http/httptrace):
+  `GetConn`, `GotConn`, `PutIdleConn`, DNS, dial, TLS handshake. When
+  you see `GotConn(reused=true, ...)` immediately followed by a hang, you
+  have caught a stale pooled connection. A connection reused after more
+  than 30 seconds idle also gets a `# HEADS-UP: reused idle connection`
+  line.
 - **On Linux, inspect kernel state.** `ss -t -o` shows the keepalive
   timer for each active socket; `cat /proc/sys/net/ipv4/tcp_keepalive_*`
   shows the kernel defaults; `conntrack -L` (where available) shows
@@ -348,9 +359,8 @@ func newClient(host, basePath string) *client.Runtime {
         Proxy: http.ProxyFromEnvironment,
         DialContext: (&net.Dialer{
             Timeout: 30 * time.Second,
-            // Go 1.23+: explicit idle delay; bare KeepAlive=30s is
-            // not enough on Linux because the kernel idle default
-            // (tcp_keepalive_time) is often 7200s.
+            // Go 1.23+: explicit idle delay, interval and count.
+            // KeepAlive: 30 * time.Second alone gives 30s / 15s / 9.
             KeepAliveConfig: net.KeepAliveConfig{
                 Enable:   true,
                 Idle:     60 * time.Second,
@@ -369,7 +379,8 @@ func newClient(host, basePath string) *client.Runtime {
 }
 ```
 
-If you cannot move to Go 1.23, fall back to:
+The shorter form below works too. Go sets the first probe after 30
+seconds and keeps its defaults for the interval (15s) and count (9):
 
 ```go
 DialContext: (&net.Dialer{
@@ -378,11 +389,6 @@ DialContext: (&net.Dialer{
 }).DialContext,
 IdleConnTimeout: 60 * time.Second,
 ```
-
-and rely on the `IdleConnTimeout` to evict pooled connections before
-NAT does. The kernel keepalive probes may or may not fire in time
-depending on `tcp_keepalive_time`, but at least your idle pool is
-self-policing.
 
 ## Reference
 

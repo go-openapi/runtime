@@ -223,6 +223,25 @@ then matches that default against the operation's `consumes`. So a
 request with a body and no `Content-Type` typically yields **415**
 unless the operation lists `application/octet-stream`.
 
+### `consumes: ["*/*"]` fails with 500
+
+An operation with `consumes: ["*/*"]` accepts any `Content-Type` at
+validation, since `*/*` matches everything. The request then fails
+with **500** `no consumer registered for text/plain` (or whatever the
+type was), even when you registered a consumer under `"*/*"`.
+
+The router builds the consumer map of the operation with the API's
+`ConsumersFor`, which keys it by the declared media types: here, a
+single `"*/*"` key. The consumer lookup, `mediatype.Lookup`, looks for
+the request's type and has no wildcard fallback, so it misses. The
+router also appends the API's default consumes type
+(`DefaultConsumes()`, `application/json` for an untyped API with
+`WithJSONDefaults`) to the operation's list, so that one type still
+decodes.
+
+To work around it, list the concrete media types in `consumes`, and
+register a consumer for each.
+
 ### Parameter honouring (since v0.30)
 
 Before v0.30, parameters were stripped on both sides before matching:
@@ -331,7 +350,8 @@ producers."
 
 ### Stage 2 — `setStreamContentType`
 
-Source: `client/request.go`. Runs inside `buildHTTP` after the writer
+Source: `client/internal/request/request.go`. Runs inside
+`writeStreamPayload` (called from `BuildHTTPContext`) after the writer
 has populated `r.payload`. For stream payloads (`io.Reader`,
 `io.ReadCloser`) only — the producer is bypassed in this branch, so
 the wire header is the only place where the body's actual MIME type
@@ -498,15 +518,13 @@ response.Header["Content-Type"]
 ```
 
 The codegen-emitted **operation `Reader`** is the piece most users
-never see. It's a generated function per operation that:
+never see. The runtime resolves the consumer (`resolveConsumer`)
+before it calls the reader, and passes it as the second argument of
+`ReadResponse`. The reader is a generated function per operation that:
 
 1. Reads the HTTP status code and selects the matching response
    definition from the spec.
-2. Calls `runtime.ContentType(response.Header)` to extract the bare
-   mime.
-3. Invokes the runtime to resolve a consumer for that mime
-   (`resolveConsumer`).
-4. Decodes the body into the response definition's Go type via
+2. Decodes the body into the response definition's Go type via
    `consumer.Consume(body, target)`.
 
 If you are writing a custom client without codegen, you implement
@@ -565,9 +583,9 @@ regardless of which form was registered.
   returns an undeclared error mime (`application/problem+json` is the
   canonical example) and `Runtime.MatchSuffix` is off and `"*/*"` is
   not registered.
-- **Silent wildcard fallback** — if `Consumers["*/*"]` is registered
-  (the default-map registers `runtime.ByteStreamConsumer` there), any
-  unrecognised `Content-Type` decodes through that consumer. For a
+- **Silent wildcard fallback** — if you register `Consumers["*/*"]`
+  (`client.New` registers no `"*/*"` entry), any unrecognised
+  `Content-Type` decodes through that consumer. For a
   typed response struct, this usually fails inside the consumer's own
   unmarshal with a less specific error than the no-consumer case.
   Worth knowing if the runtime appears to "silently succeed at
@@ -637,7 +655,7 @@ or the cached value at `middleware.MatchedRouteFrom(r).Consumes`.
 - Alias and suffix tolerances: `mediatype.Match`, `mediatype.MatchKind`, `mediatype.AllowSuffix`; opt-in surfaces `negotiate.WithMatchSuffix`, `middleware.Context.SetMatchSuffix`, `client.Runtime.MatchSuffix`
 - Server validation: `middleware/validation.go` (`validateContentType`)
 - Client Stage-1 picker: `client/runtime.go` (`pickConsumesMediaType`)
-- Client Stage-2 fallback: `client/request.go` (`setStreamContentType`,
+- Client Stage-2 fallback: `client/internal/request/request.go` (`setStreamContentType`,
   `streamFallbackMime`, `payloadContentType`)
 - Behavioural test harness: `client/content_negotiation_test.go`
 - RFC 7231 §3.1.1 (media type), §5.3.1 (q-values), §5.3.2 (Accept).

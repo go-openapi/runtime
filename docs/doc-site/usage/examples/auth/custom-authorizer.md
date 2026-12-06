@@ -37,19 +37,60 @@ request after the authenticator has populated the principal.
 
 ## Reading the principal & scopes elsewhere
 
-Inside extra middleware mounted via
-[`middleware.Builder`](../../../server/pipeline/#composing-extra-middleware--builder),
-or from a custom error handler:
+Inside `Authorize`, use the `principal` argument:
+`middleware.SecurityPrincipalFrom(r)` still returns `nil` there, because
+`Context.Authorize` stores the principal on the request only after your
+`Authorizer` accepts it. `middleware.MatchedRouteFrom(r)` works.
+
+After that, code holding the authorized request reads the principal,
+the scopes and the route:
 
 {{< code file="auth/customauthorizer/main.go" lang="go" region="readPrincipal" >}}
 
-Useful for audit logging, per-tenant rate limiting, or surfacing a
-"why was this denied?" message in error responses.
+That works in a go-swagger generated operation handler (on
+`params.HTTPRequest`). In
+[`middleware.Builder`](../../../server/pipeline/#composing-extra-middleware--builder)
+middleware it depends on the API:
+
+- go-swagger generated server: `nil` before `next.ServeHTTP`, the
+  principal after it returns. The generated handler copies the
+  authorized request into the one the `Builder` passed down.
+- untyped API (`middleware.ServeWithBuilder`): `nil` before and after.
+  The runtime passes a new request to the operation.
+
+Middleware around the whole handler always reads `nil`. For audit
+logging there, use the pointer-in-context recipe in the
+[FAQ](../../../../tutorials/faq/#how-do-i-share-context-values-across-middlewares-when-using-an-external-router)
+and fill the pointer from your `Authorizer`. Details:
+[security / reading the principal back](../../../server/security/#reading-the-principal-back).
 
 ## Variations
 
 - **OPA / Casbin / your own engine**: same shape — call out to the
   policy evaluator from inside the `AuthorizerFunc`.
+- **Per-tenant check from a path parameter**: the router has matched
+  the route and its path parameters before `Authorize` runs, so read
+  them from `middleware.MatchedRouteFrom(r).Params`. With a principal
+  type that records the user's tenant:
+
+  ```go
+  api.RegisterAuthorizer(runtime.AuthorizerFunc(func(r *http.Request, principal any) error {
+      user, ok := principal.(*User)
+      if !ok {
+          return errors.New(http.StatusForbidden, "unexpected principal %T", principal)
+      }
+
+      tenant := middleware.MatchedRouteFrom(r).Params.Get("tenant_id")
+      if tenant != user.Tenant {
+          return errors.New(http.StatusForbidden, "user %s may not access tenant %q", user.Name, tenant)
+      }
+
+      return nil
+  }))
+  ```
+
+  `Params` holds path parameters only, unescaped but not validated. Query, header and
+  body parameters are not bound yet (see the last item).
 - **Skip authorization for some routes**: combine the ACL with a
   short-circuit on the matched route (`route.Operation.ID`,
   `route.PathPattern`, etc.) before consulting the engine.

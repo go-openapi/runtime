@@ -31,7 +31,61 @@ selection, scope handling, etc.).
 A successful callback returns the authenticated principal — typed
 however your application likes. The principal is then handed to any
 configured `Authorizer` and stashed in the request context (read with
-`middleware.SecurityPrincipalFrom`).
+`middleware.SecurityPrincipalFrom`; see
+[Reading the principal back](#reading-the-principal-back) for where
+that works).
+
+The error your callback returns goes to the response as-is. Return an
+`errors.Error` to pick the status, as the examples on this page do
+with `errors.Unauthenticated(...)` (401). A plain `error` such as
+`fmt.Errorf(...)` comes out as a 500.
+
+### Callbacks that need the request — `HTTPAuthenticator` / `ScopedAuthenticator`
+
+The constructors above pass your callback the credential only. Two
+lower-level constructors pass it the request:
+
+| Constructor                     | Your callback signature                                         |
+|---------------------------------|-----------------------------------------------------------------|
+| `HTTPAuthenticator(fn)`         | `func(r *http.Request) (applies bool, principal any, err error)` |
+| `ScopedAuthenticator(fn)`       | `func(sr *security.ScopedAuthRequest) (applies bool, principal any, err error)` |
+
+`ScopedAuthRequest` has two fields: `Request *http.Request` and
+`RequiredScopes []string` (the scopes the operation declares for this
+scheme). Return `applies == false` when the request carries no
+credential for this scheme; the runtime then answers 401 or tries the
+next security requirement.
+
+You can keep a built-in authenticator for the parsing and wrap it to
+see the request, for example to log calls without an API key:
+
+```go
+apiKey := security.APIKeyAuth("X-API-Key", "header", checkKey)
+
+api.RegisterAuth("key", security.HTTPAuthenticator(func(r *http.Request) (bool, any, error) {
+    applies, principal, err := apiKey.Authenticate(r)
+    if !applies {
+        log.Printf("%s %s: no API key", r.Method, r.URL.Path)
+    }
+    return applies, principal, err
+}))
+```
+
+`BasicAuth*` and `APIKeyAuth*` accept the plain `*http.Request`.
+`BearerAuth*` only accepts a `*ScopedAuthRequest` and returns
+`(false, nil, nil)` for anything else, so wrap it with
+`ScopedAuthenticator` and pass the request through unchanged:
+
+```go
+bearer := security.BearerAuth("oauth2", checkToken)
+
+api.RegisterAuth("oauth2", security.ScopedAuthenticator(func(sr *security.ScopedAuthRequest) (bool, any, error) {
+    log.Printf("%s %s: scopes %v", sr.Request.Method, sr.Request.URL.Path, sr.RequiredScopes)
+    return bearer.Authenticate(sr) // pass sr, not sr.Request
+}))
+```
+
+`HttpAuthenticator` is the deprecated spelling of `HTTPAuthenticator`.
 
 ## Why `*Ctx`?
 
@@ -53,12 +107,13 @@ context propagation was the norm. New code should default to `*Ctx`.
 `BasicAuth` reads `r.BasicAuth()` and calls your callback with the
 decoded credentials. Use `BasicAuthRealm("my-realm", fn)` to set the
 challenge realm advertised in `WWW-Authenticate` on failure (default:
-`"Basic Realm"`).
+`"API"`, from `security.DefaultRealmName`).
 
 When the request has no `Authorization` header, the authenticator
 returns `(false, nil, nil)` — "scheme does not apply" — so the next
-configured scheme is tried. A non-nil error from your callback is
-treated as a 401.
+configured scheme is tried. A non-nil error from your callback fails
+the request: return `errors.Unauthenticated(...)` to get a 401, as
+above; a plain `error` gives a 500.
 
 `security.FailedBasicAuth(r)` / `FailedBasicAuthCtx(ctx)` returns the
 realm name when basic auth has been attempted and failed. Useful from
@@ -141,21 +196,52 @@ the list and:
 
 You don't construct `RouteAuthenticators` directly — the runtime
 builds them from your registered `Authenticator`s (typed APIs do this
-in generated code; untyped APIs via `untyped.API.AddAuth` and
-related). The grouping and short-circuit semantics are worth knowing
+in generated code; untyped APIs via `untyped.API.RegisterAuth` and
+`RegisterAuthorizer`). The grouping and short-circuit semantics are worth knowing
 about when you wonder why "scheme A is rejecting and scheme B never
 runs": that's by design — the first applicable scheme decides.
 
 ## Reading the principal back
 
-Inside your operation handler, the typed signature gives you the
-principal directly. From extra middleware mounted via `Builder`:
+`Context.Authorize` stores the principal and scopes on a new request
+after the `Authorizer` accepts it. Code that holds that request, or a
+later copy, reads them back:
 
 {{< code file="server/security/main.go" lang="go" region="readPrincipal" >}}
 
 `scopes` is the `AllScopes()` of the matching `RouteAuthenticator` —
 useful for audit logging that needs to record which token (or token
 shape) authorised the request.
+
+Code that holds an earlier request reads `nil`. What each place reads:
+
+| Where                                                    | Principal                                                                                     |
+|----------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| go-swagger generated operation handler                   | the `principal` argument; `SecurityPrincipalFrom(params.HTTPRequest)` works too                |
+| a `Responder` your handler builds                        | if it captures `params.HTTPRequest`                                                           |
+| `Authorizer`                                             | the second argument of `Authorize(r, principal)`; `SecurityPrincipalFrom(r)` is still `nil` here |
+| `Builder` middleware, go-swagger generated server        | `nil` before `next.ServeHTTP`; the principal after it returns (see below)                     |
+| `Builder` middleware, untyped API (`ServeWithBuilder`)   | `nil`, before and after `next.ServeHTTP`                                                      |
+| middleware wrapped around the whole handler              | `nil`, before and after                                                                       |
+
+The router passes each matched request on as a copy that carries the
+matched route. A go-swagger generated operation handler then copies
+the authorized request into the request it received (`*r = *aCtx`).
+A `Builder` middleware holds that same request, so it sees the
+principal once `next.ServeHTTP` returns, as long as no middleware
+between it and the handler replaces the request (`r.WithContext`).
+
+The untyped API runs security in `newSecureAPI`, which passes a new
+request to the operation and leaves the `Builder`'s request alone.
+An untyped `OperationHandler` gets the bound parameters only, not the
+request. With the untyped API, read the principal in the `Authorizer`.
+
+Middleware outside the router (around `Context.APIHandler`, or
+go-swagger's `setupGlobalMiddleware`) never sees the routed copy. To
+log the principal there, have it put a pointer in the context before
+calling `next`, and fill it in from the `Authorizer` or the handler:
+see the
+[FAQ recipe](../../../tutorials/faq/#how-do-i-share-context-values-across-middlewares-when-using-an-external-router).
 
 ## Bypassing authentication entirely — `SetSkipAuth` (dev only)
 
