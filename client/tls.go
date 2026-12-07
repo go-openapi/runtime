@@ -9,8 +9,10 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
+	"time"
 )
 
 // TLSClientOptions to configure client authentication with mutual TLS.
@@ -166,20 +168,47 @@ func TLSClientAuth(opts TLSClientOptions) (*tls.Config, error) {
 	return cfg, nil
 }
 
+// Settings of [http.DefaultTransport], as documented by net/http.
+const (
+	defaultDialTimeout           = 30 * time.Second
+	defaultKeepAlive             = 30 * time.Second
+	defaultMaxIdleConns          = 100
+	defaultIdleConnTimeout       = 90 * time.Second
+	defaultTLSHandshakeTimeout   = 10 * time.Second
+	defaultExpectContinueTimeout = 1 * time.Second
+)
+
 // TLSTransport creates a [http.RoundTripper] for a client transport, suitable for mutual TLS auth.
 //
-// The transport reads its proxy from the environment, as [http.DefaultTransport] does:
+// The returned [*http.Transport] uses the settings of [http.DefaultTransport]:
+// a 30s dial timeout and keep-alive, HTTP/2 when the server offers it,
+// at most 100 idle connections closed after 90s, a 10s TLS handshake timeout and a 1s "Expect: 100-continue" timeout.
+//
+// It reads its proxy from the environment:
 // HTTP_PROXY for http requests, HTTPS_PROXY for https requests, and NO_PROXY.
 // See [http.ProxyFromEnvironment].
+//
+// TLSTransport sets these values itself and ignores any change made to [http.DefaultTransport].
 func TLSTransport(opts TLSClientOptions) (http.RoundTripper, error) {
 	cfg, err := TLSClientAuth(opts)
 	if err != nil {
 		return nil, err
 	}
 
+	dialer := &net.Dialer{
+		Timeout:   defaultDialTimeout,
+		KeepAlive: defaultKeepAlive,
+	}
+
 	return &http.Transport{
-		Proxy:           http.ProxyFromEnvironment,
-		TLSClientConfig: cfg,
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          defaultMaxIdleConns,
+		IdleConnTimeout:       defaultIdleConnTimeout,
+		TLSHandshakeTimeout:   defaultTLSHandshakeTimeout,
+		ExpectContinueTimeout: defaultExpectContinueTimeout,
+		TLSClientConfig:       cfg,
 	}, nil
 }
 

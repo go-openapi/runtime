@@ -312,28 +312,44 @@ func systemCAPool(t testing.TB) *x509.CertPool {
 	return pool
 }
 
-func TestTLSTransportProxyFromEnvironment(t *testing.T) {
-	// http.ProxyFromEnvironment reads the environment once per process,
-	// so the test checks which function is wired instead of setting HTTPS_PROXY.
-	wantProxy := reflect.ValueOf(http.ProxyFromEnvironment).Pointer()
+func TestTLSTransportDefaults(t *testing.T) {
+	// TLSTransport copies the settings of http.DefaultTransport as literal values.
+	// This test fails when a Go release changes them, so the copy can be updated.
+	want, ok := http.DefaultTransport.(*http.Transport)
+	require.TrueT(t, ok)
+
+	assertDefaults := func(t *testing.T, rt http.RoundTripper) {
+		t.Helper()
+
+		transport, ok := rt.(*http.Transport)
+		require.TrueT(t, ok)
+
+		// http.ProxyFromEnvironment reads the environment once per process,
+		// so the test checks which function is wired instead of setting HTTPS_PROXY.
+		require.NotNil(t, transport.Proxy)
+		assert.EqualT(t, reflect.ValueOf(want.Proxy).Pointer(), reflect.ValueOf(transport.Proxy).Pointer())
+
+		assert.NotNil(t, transport.DialContext)
+		assert.EqualT(t, want.ForceAttemptHTTP2, transport.ForceAttemptHTTP2)
+		assert.EqualT(t, want.MaxIdleConns, transport.MaxIdleConns)
+		assert.EqualT(t, want.MaxIdleConnsPerHost, transport.MaxIdleConnsPerHost)
+		assert.EqualT(t, want.IdleConnTimeout, transport.IdleConnTimeout)
+		assert.EqualT(t, want.TLSHandshakeTimeout, transport.TLSHandshakeTimeout)
+		assert.EqualT(t, want.ExpectContinueTimeout, transport.ExpectContinueTimeout)
+		assert.NotNil(t, transport.TLSClientConfig)
+	}
 
 	t.Run("TLSTransport", func(t *testing.T) {
 		rt, err := TLSTransport(TLSClientOptions{})
 		require.NoError(t, err)
 
-		transport, ok := rt.(*http.Transport)
-		require.TrueT(t, ok)
-		require.NotNil(t, transport.Proxy)
-		assert.EqualT(t, wantProxy, reflect.ValueOf(transport.Proxy).Pointer())
+		assertDefaults(t, rt)
 	})
 
 	t.Run("TLSClient", func(t *testing.T) {
 		client, err := TLSClient(TLSClientOptions{})
 		require.NoError(t, err)
 
-		transport, ok := client.Transport.(*http.Transport)
-		require.TrueT(t, ok)
-		require.NotNil(t, transport.Proxy)
-		assert.EqualT(t, wantProxy, reflect.ValueOf(transport.Proxy).Pointer())
+		assertDefaults(t, client.Transport)
 	})
 }
