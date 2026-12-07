@@ -97,11 +97,11 @@ have no `AuthInfo` of their own, and skips it when the request already
 has an `Authorization` header. It replaces any default credentials:
 use `client.Compose(client.BearerToken(token), requestID)` to send both.
 
-## TLS — `TLSClientAuth` and `TLSClientOptions`
+## TLS — `TLSClient` and `TLSClientOptions`
 
-For mutual TLS, custom CAs or certificate pinning, build a
-`*tls.Config` via
-[`TLSClientAuth`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSClientAuth):
+For mutual TLS, custom CAs or certificate pinning, set the TLS options
+in `TLSClientOptions` and pass them to
+[`TLSClient`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSClient):
 
 {{< code file="client/transport/main.go" lang="go" region="setupMutualTLS" >}}
 
@@ -117,15 +117,19 @@ Option highlights (the full struct is in the godoc):
 
 `TLSClientAuth` always returns a config with `MinVersion = TLS 1.2`.
 
-Two shortcuts wrap `TLSClientAuth`:
+`TLSClient` returns an `*http.Client` for `NewWithClient`.
 [`TLSTransport`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSTransport)
-returns an `http.RoundTripper`, and
-[`TLSClient`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSClient)
-returns an `*http.Client` for `NewWithClient`. Both build a bare
-`&http.Transport{TLSClientConfig: cfg}`, like the example above. That
-transport has none of the `http.DefaultTransport` settings: no `Proxy`
-(it ignores `HTTPS_PROXY`), no `IdleConnTimeout`, no handshake timeout.
-To keep them, set the config on a copy of the default transport:
+returns its transport alone, to set as `rt.Transport` or to wrap. Both
+build the `*tls.Config` with
+[`TLSClientAuth`](https://pkg.go.dev/github.com/go-openapi/runtime/client#TLSClientAuth),
+and give the transport the settings of `http.DefaultTransport`: the
+proxy from the environment, the dial, idle and TLS handshake timeouts,
+and HTTP/2. Releases up to v0.33.5 returned a bare
+`&http.Transport{TLSClientConfig: cfg}` instead, with no proxy and none
+of these timeouts.
+
+To use a config from `TLSClientAuth` with a transport of your own, set
+it on a copy of the default transport:
 
 ```go
 tr := http.DefaultTransport.(*http.Transport).Clone()
@@ -171,15 +175,13 @@ proxy from the environment with `http.ProxyFromEnvironment`:
 - Go reads these variables once, on the first request. Set them before
   the process starts.
 
-A transport you build yourself has no proxy unless you set one. This
-includes `TLSTransport`, `TLSClient` and the mutual TLS example above.
-Two common patterns:
+`TLSTransport` and `TLSClient` read the proxy from the environment too.
 
-1. Honour `HTTPS_PROXY` / `HTTP_PROXY`:
-
-{{< code file="client/transport/main.go" lang="go" region="proxyFromEnv" >}}
-
-2. Force a specific proxy:
+A transport you build from an `http.Transport` literal has no proxy
+unless you set one, and has none of the other defaults either (see
+[keep-alive](../../../tutorials/keep-alive/)). Clone
+`http.DefaultTransport` instead, and change only what you need. To
+force a specific proxy:
 
 {{< code file="client/transport/main.go" lang="go" region="proxyExplicit" >}}
 
