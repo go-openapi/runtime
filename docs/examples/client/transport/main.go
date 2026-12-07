@@ -39,7 +39,6 @@ func main() {
 		log.Printf("TLS setup (expected to fail without certs): %v", err)
 	}
 	timeoutClient()
-	proxyFromEnv()
 	proxyExplicit()
 	enableConnectionReuse()
 }
@@ -58,7 +57,7 @@ func registerVendorCodec() {
 
 func setupMutualTLS() (*client.Runtime, error) {
 	// snippet:setupMutualTLS
-	tlsCfg, err := client.TLSClientAuth(client.TLSClientOptions{
+	httpClient, err := client.TLSClient(client.TLSClientOptions{
 		Certificate: "/etc/ssl/client.pem",
 		Key:         "/etc/ssl/client-key.pem",
 		CA:          "/etc/ssl/ca.pem",
@@ -68,9 +67,6 @@ func setupMutualTLS() (*client.Runtime, error) {
 		return nil, err
 	}
 
-	httpClient := &http.Client{
-		Transport: &http.Transport{TLSClientConfig: tlsCfg},
-	}
 	rt := client.NewWithClient("api.internal", "/v1", []string{"https"}, httpClient)
 	// endsnippet:setupMutualTLS
 
@@ -86,23 +82,13 @@ func timeoutClient() {
 	use(rt)
 }
 
-func proxyFromEnv() {
-	// snippet:proxyFromEnv
-	// Honour HTTPS_PROXY / HTTP_PROXY (default behaviour anyway).
-	tr := &http.Transport{Proxy: http.ProxyFromEnvironment}
-
-	httpClient := &http.Client{Transport: tr}
-	rt := client.NewWithClient(host, base, schemes, httpClient)
-	// endsnippet:proxyFromEnv
-
-	use(rt)
-}
-
 func proxyExplicit() {
 	// snippet:proxyExplicit
-	// Force a specific proxy.
+	// Force a specific proxy. Cloning http.DefaultTransport keeps its timeouts.
 	proxyURL, _ := url.Parse("http://proxy.internal:3128")
-	tr := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+	//nolint:forcetypeassert // http.DefaultTransport is an *http.Transport unless the program replaced it
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = http.ProxyURL(proxyURL)
 
 	httpClient := &http.Client{Transport: tr}
 	rt := client.NewWithClient(host, base, schemes, httpClient)

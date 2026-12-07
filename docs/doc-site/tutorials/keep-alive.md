@@ -251,7 +251,9 @@ from Go's zero `net.Dialer` (first probe after 15s), but it loses the
 rest: `IdleConnTimeout` is zero, so idle connections stay in the pool
 with no time limit, and there is no `Proxy` and no
 `TLSHandshakeTimeout`. `client.TLSTransport` and `client.TLSClient`
-build exactly this literal.
+built exactly this literal up to v0.33.5. They now set the
+`http.DefaultTransport` values listed above, so use them for mutual TLS
+instead of a literal.
 
 ### Explicit `KeepAliveConfig` (Go 1.23+)
 
