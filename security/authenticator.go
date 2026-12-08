@@ -16,6 +16,7 @@ import (
 const (
 	query            = "query"
 	header           = "header"
+	cookie           = "cookie"
 	accessTokenParam = "access_token"
 )
 
@@ -170,21 +171,15 @@ func BasicAuthRealmCtx(realm string, authenticate UserPassAuthenticationCtx) run
 }
 
 // APIKeyAuth creates an authenticator that uses a token for authorization.
-// This token can be obtained from either a header or a query string.
+//
+// The token is read from the header, query parameter or cookie called name,
+// as in sets it: "header", "query" or "cookie", in any case. Any other value
+// panics.
+//
+// A request without the token returns (false, nil, nil), so other schemes can
+// apply.
 func APIKeyAuth(name, in string, authenticate TokenAuthentication) runtime.Authenticator {
-	inl := strings.ToLower(in)
-	if inl != query && inl != header {
-		// panic because this is most likely a typo
-		panic(errors.New(http.StatusInternalServerError, "api key auth: in value needs to be either \"query\" or \"header\""))
-	}
-
-	var getToken func(*http.Request) string
-	switch inl {
-	case header:
-		getToken = func(r *http.Request) string { return r.Header.Get(name) }
-	case query:
-		getToken = func(r *http.Request) string { return r.URL.Query().Get(name) }
-	}
+	getToken := apiKeyGetter(name, in)
 
 	return HttpAuthenticator(func(r *http.Request) (bool, any, error) {
 		token := getToken(r)
@@ -198,21 +193,10 @@ func APIKeyAuth(name, in string, authenticate TokenAuthentication) runtime.Authe
 }
 
 // APIKeyAuthCtx creates an authenticator that uses a token for authorization with support for [context.Context].
-// This token can be obtained from either a header or a query string.
+//
+// It reads the token like [APIKeyAuth].
 func APIKeyAuthCtx(name, in string, authenticate TokenAuthenticationCtx) runtime.Authenticator {
-	inl := strings.ToLower(in)
-	if inl != query && inl != header {
-		// panic because this is most likely a typo
-		panic(errors.New(http.StatusInternalServerError, "api key auth: in value needs to be either \"query\" or \"header\""))
-	}
-
-	var getToken func(*http.Request) string
-	switch inl {
-	case header:
-		getToken = func(r *http.Request) string { return r.Header.Get(name) }
-	case query:
-		getToken = func(r *http.Request) string { return r.URL.Query().Get(name) }
-	}
+	getToken := apiKeyGetter(name, in)
 
 	return HttpAuthenticator(func(r *http.Request) (bool, any, error) {
 		token := getToken(r)
@@ -224,6 +208,31 @@ func APIKeyAuthCtx(name, in string, authenticate TokenAuthenticationCtx) runtime
 		*r = *r.WithContext(ctx)
 		return true, p, err
 	})
+}
+
+// apiKeyGetter returns a function reading the API key called name from a request.
+//
+// It panics when in is not "header", "query" or "cookie": a bad value is most
+// likely a typo in the code that builds the authenticator.
+func apiKeyGetter(name, in string) func(*http.Request) string {
+	switch strings.ToLower(in) {
+	case header:
+		return func(r *http.Request) string { return r.Header.Get(name) }
+	case query:
+		return func(r *http.Request) string { return r.URL.Query().Get(name) }
+	case cookie:
+		return func(r *http.Request) string {
+			c, err := r.Cookie(name)
+			if err != nil {
+				return ""
+			}
+
+			return c.Value
+		}
+	default:
+		panic(errors.New(http.StatusInternalServerError,
+			"api key auth: in value needs to be either \"query\", \"header\" or \"cookie\""))
+	}
 }
 
 // ScopedAuthRequest contains both the [http.Request] and the required scopes for a particular operation.
