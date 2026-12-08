@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/loads"
+	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/go-openapi/runtime/middleware/untyped"
 	"github.com/go-openapi/runtime/security"
@@ -99,6 +100,8 @@ func main() {
 	basicAuthCtx()
 	basicAuthSimple()
 	apiKeyAuthHeader()
+	apiKeyAuthCookie()
+	cookieOrBearer()
 	bearerAuthScopes()
 	registerAuthorized()
 	readPrincipal(nil)
@@ -152,6 +155,50 @@ func apiKeyAuthHeader() {
 	// endsnippet:apiKeyAuthHeader
 
 	use(authn)
+}
+
+func apiKeyAuthCookie() {
+	// snippet:apiKeyAuthCookie
+	authn := security.APIKeyAuth("session", "cookie",
+		func(sessionID string) (any, error) {
+			return store.AuthenticateAPIKey(sessionID)
+		},
+	)
+	// endsnippet:apiKeyAuthCookie
+
+	use(authn)
+}
+
+// generatedAPI stands in for the API type go-swagger generates in
+// restapi/operations. Only the hook used by the snippet is declared.
+type generatedAPI struct {
+	APIKeyAuthenticator func(string, string, security.TokenAuthentication) runtime.Authenticator
+}
+
+func cookieOrBearer() {
+	api := &generatedAPI{APIKeyAuthenticator: security.APIKeyAuth}
+
+	// snippet:cookieOrBearer
+	// In configure_<name>.go: the "Bearer" scheme also accepts a session cookie.
+	api.APIKeyAuthenticator = func(name, in string, authenticate security.TokenAuthentication) runtime.Authenticator {
+		fromSpec := security.APIKeyAuth(name, in, authenticate)
+		if name != "Authorization" {
+			return fromSpec
+		}
+
+		fromCookie := security.APIKeyAuth("session", "cookie", authenticate)
+
+		return runtime.AuthenticatorFunc(func(params any) (bool, any, error) {
+			if ok, principal, err := fromSpec.Authenticate(params); ok {
+				return ok, principal, err
+			}
+
+			return fromCookie.Authenticate(params)
+		})
+	}
+	// endsnippet:cookieOrBearer
+
+	use(api)
 }
 
 func bearerAuthScopes() {

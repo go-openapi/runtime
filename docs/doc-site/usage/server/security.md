@@ -120,14 +120,37 @@ realm name when basic auth has been attempted and failed. Useful from
 custom error handlers that want to render a `WWW-Authenticate`
 challenge.
 
-## `APIKeyAuth` — header or query
+## `APIKeyAuth` — header, query or cookie
 
 {{< code file="server/security/main.go" lang="go" region="apiKeyAuthHeader" >}}
 
-`in` must be `"header"` or `"query"` — anything else **panics** at
-construction time (it is a programmer error). The callback receives
-the raw token; an empty value short-circuits with
+`in` must be `"header"`, `"query"` or `"cookie"`, in any case. Anything
+else **panics** at construction time (it is a programmer error). The
+callback receives the raw token; an empty value short-circuits with
 `(false, nil, nil)` so other schemes can apply.
+
+For a session cookie, pass the cookie name and `"cookie"`:
+
+{{< code file="server/security/main.go" lang="go" region="apiKeyAuthCookie" >}}
+
+### Cookie or bearer token on the same operation
+
+OpenAPI 3 declares a cookie API key as its own security scheme, and two
+security requirements in OR let a client send either one. A Swagger 2.0
+spec cannot declare `in: cookie`: the 2.0 schema allows `header` and
+`query` only.
+
+With a go-swagger server, override the generated `APIKeyAuthenticator`
+hook instead. The hook builds the authenticator for every `apiKey`
+scheme, so check the name first. The wrapper below tries the header
+from the spec, then the `session` cookie:
+
+{{< code file="server/security/main.go" lang="go" region="cookieOrBearer" >}}
+
+The same callback receives both values: the `Authorization` header
+value (with its `Bearer ` prefix) and the raw session ID. Tell them
+apart in the callback, or pass a different callback to the cookie
+authenticator.
 
 ## `BearerAuth` — OAuth2 / Bearer tokens
 

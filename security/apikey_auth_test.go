@@ -12,6 +12,8 @@ import (
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/testify/v2/assert"
 	"github.com/go-openapi/testify/v2/require"
+
+	"github.com/go-openapi/runtime"
 )
 
 const (
@@ -210,4 +212,82 @@ func TestApiKeyAuthCtx(t *testing.T) {
 			assert.Nil(t, req.Context().Value(extra))
 		})
 	})
+}
+
+func TestAPIKeyAuth_Cookie(t *testing.T) {
+	const sessionCookie = "session"
+
+	newRequest := func(t *testing.T, cookieHeader string) *http.Request {
+		t.Helper()
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, authPath, nil)
+		require.NoError(t, err)
+		req.Header.Set("Cookie", cookieHeader)
+
+		return req
+	}
+
+	tokenAuth := TokenAuthentication(func(token string) (any, error) {
+		if token == validToken {
+			return principal, nil
+		}
+		return nil, errors.Unauthenticated("token")
+	})
+	tokenAuthCtx := TokenAuthenticationCtx(func(ctx context.Context, token string) (context.Context, any, error) {
+		if token == validToken {
+			return context.WithValue(ctx, extra, extraWisdom), principal, nil
+		}
+		return ctx, nil, errors.Unauthenticated("token")
+	})
+
+	authenticators := map[string]func(in string) runtime.Authenticator{
+		"APIKeyAuth":    func(in string) runtime.Authenticator { return APIKeyAuth(sessionCookie, in, tokenAuth) },
+		"APIKeyAuthCtx": func(in string) runtime.Authenticator { return APIKeyAuthCtx(sessionCookie, in, tokenAuthCtx) },
+	}
+
+	for name, build := range authenticators {
+		t.Run(name, func(t *testing.T) {
+			for _, in := range []string{"cookie", "Cookie"} {
+				t.Run(in, func(t *testing.T) {
+					ta := build(in)
+
+					t.Run("with valid token", func(t *testing.T) {
+						req := newRequest(t, "other=x; "+sessionCookie+"="+validToken)
+
+						ok, usr, err := ta.Authenticate(req)
+						require.NoError(t, err)
+						assert.TrueT(t, ok)
+						assert.Equal(t, principal, usr)
+					})
+
+					t.Run("with invalid token", func(t *testing.T) {
+						req := newRequest(t, sessionCookie+"="+invalidToken)
+
+						ok, usr, err := ta.Authenticate(req)
+						require.Error(t, err)
+						assert.TrueT(t, ok)
+						assert.Nil(t, usr)
+					})
+
+					t.Run("with missing cookie", func(t *testing.T) {
+						req := newRequest(t, "other="+validToken)
+						req.Header.Set("Session", validToken)
+
+						ok, usr, err := ta.Authenticate(req)
+						require.NoError(t, err)
+						assert.FalseT(t, ok)
+						assert.Nil(t, usr)
+					})
+
+					t.Run("with empty cookie", func(t *testing.T) {
+						req := newRequest(t, sessionCookie+"=")
+
+						ok, _, err := ta.Authenticate(req)
+						require.NoError(t, err)
+						assert.FalseT(t, ok)
+					})
+				})
+			}
+		})
+	}
 }
