@@ -157,6 +157,31 @@ When the refresh token is no longer valid, the request fails with a
 `*credentials.TokenError` whose `Code` is `"invalid_grant"`. Use
 `errors.As` to detect it and ask the user to sign in again.
 
+### Session cookies
+
+Some APIs authenticate with a session cookie: the client posts a user and
+password to a login endpoint, and sends back the cookie from the
+response on each request. `credentials.SessionCookies` runs the login,
+and `credentials.Cookies` adds the cookies to the `Cookie` header:
+
+{{< code file="client/auth/main.go" lang="go" region="sessionCookies" >}}
+
+* `NewRequest` builds the login request. The source calls it for each
+  login, with the context of the request that needs the cookies.
+* `Names` lists the cookies to keep. The login fails unless the
+  response sets them all. Leave it empty to keep every cookie.
+* The source does not follow redirects: many login endpoints set the
+  cookie on a 302 or 303 response.
+* The cookies expire at the earliest `Max-Age` or `Expires` among them.
+  A session cookie without either never expires: call
+  `session.Invalidate()` when the API answers 401.
+
+The redirect policy of the client strips the `Cookie` header on a
+redirect to another host, like the other credentials.
+
+For a single cookie you already hold, such as a token from a secret
+store, use `credentials.APIKey(name, "cookie", cache)`.
+
 ### OAuth2 authorization code (example)
 
 The runtime has no helper for the authorization code flow

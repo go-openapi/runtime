@@ -6,12 +6,14 @@
 //
 // A [Source] fetches a credential and its expiry. A [Cache] wraps a source:
 // it returns the cached value until shortly before the expiry, and runs one
-// fetch at a time for all goroutines. The writers [Bearer], [APIKey], [Basic]
-// and [OAuth2] read a cache on each request and set the request headers.
+// fetch at a time for all goroutines. The writers [Bearer], [APIKey], [Basic],
+// [OAuth2] and [Cookies] read a cache on each request and set the request
+// headers.
 //
 // [ClientCredentials] and [RefreshToken] are ready-made sources for the
-// OAuth2 client credentials and refresh token grants (RFC 6749). They only
-// use the standard library.
+// OAuth2 client credentials and refresh token grants (RFC 6749).
+// [SessionCookies] logs in and keeps the session cookies of the response.
+// They only use the standard library.
 //
 // Use a writer as [client.Runtime.DefaultAuthentication], or pass it as the
 // authInfo argument of a generated client method:

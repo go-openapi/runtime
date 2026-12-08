@@ -14,6 +14,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"log"
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-openapi/runtime"
@@ -53,6 +56,14 @@ const (
 	tokenTTL     = 15 * time.Minute
 )
 
+// loginURL, user and password stand in for the login endpoint of a
+// cookie-based API and the account read from configuration.
+const (
+	loginURL = "https://api.example.com/login"
+	user     = "alice"
+	password = "demo-password"
+)
+
 // saveRefreshToken stands in for writing the rotated refresh token to storage.
 func saveRefreshToken(string) error { return nil }
 
@@ -75,6 +86,7 @@ func main() {
 	contextAuth()
 	clientCredentialsAuth()
 	refreshTokenAuth()
+	sessionCookiesAuth()
 	cachedBearerAuth()
 	passThroughAuth()
 	useHMAC()
@@ -166,6 +178,25 @@ func refreshTokenAuth() {
 	}))
 	rt.DefaultAuthentication = credentials.OAuth2(tokens)
 	// endsnippet:refreshToken
+}
+
+func sessionCookiesAuth() {
+	// snippet:sessionCookies
+	session := credentials.New(credentials.SessionCookies(credentials.SessionConfig{
+		NewRequest: func(ctx context.Context) (*http.Request, error) {
+			form := url.Values{"user": {user}, "password": {password}}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, loginURL, strings.NewReader(form.Encode()))
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+			return req, nil
+		},
+		Names: []string{"session"},
+	}))
+	rt.DefaultAuthentication = credentials.Cookies(session)
+	// endsnippet:sessionCookies
 }
 
 func cachedBearerAuth() {
