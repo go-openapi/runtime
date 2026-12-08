@@ -13,9 +13,12 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"log"
+	"time"
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/runtime/client"
+	"github.com/go-openapi/runtime/client/credentials"
 	"github.com/go-openapi/strfmt"
 )
 
@@ -40,6 +43,25 @@ const (
 // fetchToken stands in for a call to a token endpoint or a secret store.
 func fetchToken(_ context.Context) (string, error) { return token, nil }
 
+// clientID, clientSecret and refreshToken stand in for OAuth2 client
+// registration data read from configuration.
+const (
+	clientID     = "demo-client"
+	clientSecret = "demo-secret"
+	refreshToken = "demo-refresh"
+	tokenURL     = "https://auth.example.com/oauth2/token" //nolint:gosec // G101 matches the name; a URL is not a secret
+	tokenTTL     = 15 * time.Minute
+)
+
+// saveRefreshToken stands in for writing the rotated refresh token to storage.
+func saveRefreshToken(string) error { return nil }
+
+// fetchSigningKey stands in for a lookup in a secret store that returns the
+// current signing key and when it rotates.
+func fetchSigningKey(_ context.Context) (hmacKey, time.Time, error) {
+	return hmacKey{ID: "key-1", Secret: []byte("shared-secret")}, time.Now().Add(time.Hour), nil
+}
+
 // use silences "declared and not used" diagnostics for snippet-local
 // values that exist only to make the demo compile.
 func use(_ ...any) {}
@@ -51,6 +73,9 @@ func main() {
 	bearerAuth()
 	composeAuth()
 	contextAuth()
+	clientCredentialsAuth()
+	refreshTokenAuth()
+	cachedBearerAuth()
 	passThroughAuth()
 	useHMAC()
 }
@@ -115,6 +140,44 @@ func contextAuth() {
 	// endsnippet:contextAuth
 }
 
+func clientCredentialsAuth() {
+	// snippet:clientCredentials
+	tokens := credentials.New(credentials.ClientCredentials(credentials.ClientCredentialsConfig{
+		TokenURL:     tokenURL,
+		ClientID:     clientID,
+		ClientSecret: clientSecret,
+		Scopes:       []string{"read", "write"},
+	}))
+	rt.DefaultAuthentication = credentials.OAuth2(tokens)
+	// endsnippet:clientCredentials
+}
+
+func refreshTokenAuth() {
+	// snippet:refreshToken
+	tokens := credentials.New(credentials.RefreshToken(credentials.RefreshTokenConfig{
+		TokenURL:     tokenURL,
+		ClientID:     clientID,
+		RefreshToken: refreshToken, // loaded from storage
+		OnRotate: func(t credentials.Token) {
+			if err := saveRefreshToken(t.RefreshToken); err != nil {
+				log.Printf("could not save the new refresh token: %v", err)
+			}
+		},
+	}))
+	rt.DefaultAuthentication = credentials.OAuth2(tokens)
+	// endsnippet:refreshToken
+}
+
+func cachedBearerAuth() {
+	// snippet:cachedBearer
+	source := func(ctx context.Context) (string, time.Time, error) {
+		tok, err := fetchToken(ctx)
+		return tok, time.Now().Add(tokenTTL), err
+	}
+	rt.DefaultAuthentication = credentials.Bearer(credentials.New(source))
+	// endsnippet:cachedBearer
+}
+
 func passThroughAuth() {
 	// snippet:passThroughAuth
 	op.AuthInfo = client.PassThroughAuth
@@ -122,22 +185,33 @@ func passThroughAuth() {
 }
 
 func useHMAC() {
-	rt.DefaultAuthentication = HMACSignature("key-1", []byte("shared-secret"))
+	keys := credentials.New(fetchSigningKey)
+	rt.DefaultAuthentication = HMACSignature(keys)
 	use(rt)
 }
 
 // snippet:hmacSignature
 
+// hmacKey is a signing key and its identifier. They rotate together.
+type hmacKey struct {
+	ID     string
+	Secret []byte
+}
+
 // HMACSignature returns a ClientAuthInfoWriter that signs the request
-// body with the given HMAC-SHA256 key and attaches the signature plus
-// key ID as headers.
-func HMACSignature(keyID string, key []byte) runtime.ClientAuthInfoWriter {
-	return runtime.ClientAuthInfoWriterFunc(func(r runtime.ClientRequest, _ strfmt.Registry) error {
-		body := r.GetBody()
-		mac := hmac.New(sha256.New, key)
-		mac.Write(body)
+// body with the current HMAC-SHA256 key from keys, and attaches the
+// signature plus key ID as headers.
+func HMACSignature(keys *credentials.Cache[hmacKey]) runtime.ClientAuthInfoWriter {
+	return runtime.ClientAuthInfoWriterContextFunc(func(ctx context.Context, r runtime.ClientRequest, _ strfmt.Registry) error {
+		key, err := keys.Get(ctx)
+		if err != nil {
+			return err
+		}
+
+		mac := hmac.New(sha256.New, key.Secret)
+		mac.Write(r.GetBody())
 		sig := hex.EncodeToString(mac.Sum(nil))
-		if err := r.SetHeaderParam("X-Sig-Key", keyID); err != nil {
+		if err := r.SetHeaderParam("X-Sig-Key", key.ID); err != nil {
 			return err
 		}
 		return r.SetHeaderParam("X-Sig", sig)

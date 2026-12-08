@@ -69,10 +69,9 @@ the request fails with an error before it is sent.
 
 {{< code file="client/auth/main.go" lang="go" region="bearerAuth" >}}
 
-Sets `Authorization: Bearer <token>`. For OAuth2 client flows that
-need to acquire and refresh the token, build the writer around an
-`oauth2.TokenSource` from `golang.org/x/oauth2` and re-attach it on
-every call (or use a custom writer that calls `Token()`).
+Sets `Authorization: Bearer <token>`. The token is fixed when the
+writer is built. For a token that expires, see
+[Credentials that expire](#credentials-that-expire).
 
 ### `Compose(auths…)` — combine multiple writers
 
@@ -112,10 +111,75 @@ that timeout.
 A `ClientAuthInfoWriterContextFunc` also works where only a plain
 `ClientAuthInfoWriter` is called: it then runs with `context.Background()`.
 
+## Credentials that expire
+
+The helpers above take credentials fixed when the writer is built. The
+[`client/credentials`](https://pkg.go.dev/github.com/go-openapi/runtime/client/credentials)
+package fetches them at request time instead, and caches them until
+they expire.
+
+A `credentials.Source[T]` is a function that returns a credential and
+its expiry. `credentials.New` wraps it in a `Cache[T]`:
+
+* `Get` returns the cached value until 10 seconds before expiry
+  (change it with `WithLeeway`), then calls the source again;
+* concurrent requests wait for a single call to the source;
+* a failed call is not cached: the next request tries again;
+* `Invalidate` drops the value, for example after the server rejects
+  a revoked token.
+
+The writers `credentials.Bearer`, `credentials.APIKey`,
+`credentials.Basic` and `credentials.OAuth2` read a cache on each
+request:
+
+{{< code file="client/auth/main.go" lang="go" region="cachedBearer" >}}
+
+The fetch runs with the request context, so it counts against the
+request timeout.
+
+### OAuth2 client credentials
+
+`credentials.ClientCredentials` implements the client credentials grant
+([RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)):
+
+{{< code file="client/auth/main.go" lang="go" region="clientCredentials" >}}
+
+### OAuth2 refresh token
+
+`credentials.RefreshToken` exchanges a refresh token for access tokens
+([RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6)). When
+the server rotates the refresh token, the source uses the new one and
+calls `OnRotate`, so you can store it:
+
+{{< code file="client/auth/main.go" lang="go" region="refreshToken" >}}
+
+When the refresh token is no longer valid, the request fails with a
+`*credentials.TokenError` whose `Code` is `"invalid_grant"`. Use
+`errors.As` to detect it and ask the user to sign in again.
+
+### Token endpoint details
+
+Both OAuth2 sources use only the standard library:
+
+* the client authenticates with HTTP Basic, and falls back to
+  `client_id` / `client_secret` form fields if the server answers 400
+  or 401. The source keeps the method that worked. Set `AuthStyle` to
+  `AuthInHeader` or `AuthInParams` to skip the detection;
+* `HTTPClient` defaults to `http.DefaultClient`;
+* responses are capped at 1 MiB; JSON and form-encoded responses are
+  accepted;
+* error responses return a `*credentials.TokenError` with the HTTP
+  status and the RFC 6749 §5.2 `error` code.
+
+If you already use `golang.org/x/oauth2`, you can also set its
+`oauth2.Transport` as `Runtime.Transport`.
+
 ## Writing your own
 
 A common case: an HMAC-signed request that needs to compute the
-signature over the body. Implement `ClientAuthInfoWriter` directly:
+signature over the body, with a key that rotates. Here the key and its
+ID come from a `credentials.Cache`, and the writer implements
+`ClientAuthInfoWriterContext` to read it with the request context:
 
 {{< code file="client/auth/main.go" lang="go" region="hmacSignature" >}}
 
@@ -127,3 +191,10 @@ body-copy closure so the signer sees the bytes that will go on the
 wire; see `BuildHTTPContext` in
 [`client/internal/request`](https://pkg.go.dev/github.com/go-openapi/runtime/client/internal/request)
 for the gory details.
+
+A writer does not see the final URL: `r.GetPath()` returns the
+operation path with its parameters filled in, without the base path,
+and the host is set after the writer runs. Sign the method, path,
+query and body; a scheme that must cover the host, such as
+[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) with `@authority`,
+needs a custom `Runtime.Transport` instead.

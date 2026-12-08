@@ -26,6 +26,7 @@ Packages in the root module:
 |---------|----------|
 | `runtime` (root) | Core interfaces (`Consumer`, `Producer`, `Authenticator`, `Authorizer`, `OperationHandler`), content-type handlers (JSON, XML, CSV, text, bytestream), HTTP request/response helpers |
 | `client` | HTTP client transport: `Runtime` with TLS, timeouts, proxy, keepalive, OpenTelemetry tracing |
+| `client/credentials` | Cached, refreshed client credentials: `Cache[T]`, `Bearer`/`APIKey`/`Basic`/`OAuth2` writers, OAuth2 `ClientCredentials` and `RefreshToken` sources (stdlib only) |
 | `middleware` | Server-side request lifecycle: routing, parameter binding, validation, security, operation execution. Doc-UI and negotiation primitives have moved to `server-middleware/*`; the legacy entry points (`Spec`, `SwaggerUI`, `RapiDoc`, `Redoc`, `NegotiateContentType`, …) remain as deprecated shims in `seam.go`. |
 | `middleware/denco` | Internal path-pattern router |
 | `middleware/header` | Deprecated shim — re-exports `server-middleware/negotiate/header` |
