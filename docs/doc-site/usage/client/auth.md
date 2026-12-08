@@ -157,6 +157,35 @@ When the refresh token is no longer valid, the request fails with a
 `*credentials.TokenError` whose `Code` is `"invalid_grant"`. Use
 `errors.As` to detect it and ask the user to sign in again.
 
+### OAuth2 authorization code (example)
+
+The runtime has no helper for the authorization code flow
+([RFC 6749 §4.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1))
+yet. The example command
+[`docs/examples/client/authcode`](https://github.com/go-openapi/runtime/tree/master/docs/examples/client/authcode)
+builds one on top of `credentials.Source` with the standard library:
+
+* PKCE with `S256` ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636));
+* a loopback redirect on `127.0.0.1` with a random port
+  ([RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3));
+* a random `state`, checked on the redirect.
+
+Wire it like the other sources. `Login` blocks until the user signs in:
+
+{{< code file="client/authcode/main.go" lang="go" region="authCodeLogin" >}}
+
+`Login` returns a source that gives back the token from the code
+exchange on its first call, and refreshes it with
+`credentials.RefreshToken` after that. The cache refreshes the token
+before it expires, so the user signs in once per run:
+
+{{< code file="client/authcode/main.go" lang="go" region="authCodeSource" >}}
+
+Copy the command into your project and adapt it. The example sends
+`client_secret` as a form field, and does not save the token between
+runs: store `first.RefreshToken` and pass it to `credentials.RefreshToken`
+directly to skip the browser next time.
+
 ### Token endpoint details
 
 Both OAuth2 sources use only the standard library:
