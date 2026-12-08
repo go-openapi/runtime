@@ -75,6 +75,9 @@ func apiKeyAuth() {
 
 	// Or as a query parameter
 	rt.DefaultAuthentication = client.APIKeyAuth("api_key", "query", apiKey)
+
+	// Or as a cookie
+	rt.DefaultAuthentication = client.APIKeyAuth("session", "cookie", apiKey)
 	// endsnippet:apiKeyAuth
 }
 

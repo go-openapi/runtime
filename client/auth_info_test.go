@@ -68,3 +68,52 @@ func TestCompose(t *testing.T) {
 	assert.EqualT(t, "the-api-key", r.GetHeaderParams().Get("X-Api-Key"))
 	assert.EqualT(t, "the-secret-key", r.GetHeaderParams().Get("X-Secret-Key"))
 }
+
+func TestAPIKeyAuth_Cookie(t *testing.T) {
+	t.Run("sets the cookie", func(t *testing.T) {
+		r := request.New(http.MethodGet, "/", nil)
+		require.NoError(t, APIKeyAuth("session", "cookie", "the-session-id").AuthenticateRequest(r, nil))
+
+		assert.EqualT(t, "session=the-session-id", r.GetHeaderParams().Get("Cookie"))
+	})
+
+	t.Run("keeps the cookies already set", func(t *testing.T) {
+		r := request.New(http.MethodGet, "/", nil)
+		require.NoError(t, r.SetHeaderParam("Cookie", "theme=dark"))
+		require.NoError(t, APIKeyAuth("session", "cookie", "the-session-id").AuthenticateRequest(r, nil))
+
+		assert.EqualT(t, "theme=dark; session=the-session-id", r.GetHeaderParams().Get("Cookie"))
+	})
+
+	t.Run("in is case-insensitive", func(t *testing.T) {
+		r := request.New(http.MethodGet, "/", nil)
+		require.NoError(t, APIKeyAuth("session", "Cookie", "the-session-id").AuthenticateRequest(r, nil))
+
+		assert.EqualT(t, "session=the-session-id", r.GetHeaderParams().Get("Cookie"))
+	})
+
+	t.Run("rejects an invalid cookie name", func(t *testing.T) {
+		r := request.New(http.MethodGet, "/", nil)
+		err := APIKeyAuth("bad name", "cookie", "v").AuthenticateRequest(r, nil)
+
+		require.Error(t, err)
+		assert.Empty(t, r.GetHeaderParams().Get("Cookie"))
+	})
+
+	t.Run("rejects an invalid cookie value", func(t *testing.T) {
+		r := request.New(http.MethodGet, "/", nil)
+		err := APIKeyAuth("session", "cookie", "a;b").AuthenticateRequest(r, nil)
+
+		require.Error(t, err)
+		assert.Empty(t, r.GetHeaderParams().Get("Cookie"))
+	})
+}
+
+func TestAPIKeyAuth_UnknownIn(t *testing.T) {
+	writer := APIKeyAuth("key", "body", "v")
+	require.NotNil(t, writer)
+
+	err := writer.AuthenticateRequest(request.New(http.MethodGet, "/", nil), nil)
+	require.Error(t, err)
+	assert.StringContainsT(t, err.Error(), `"body"`)
+}

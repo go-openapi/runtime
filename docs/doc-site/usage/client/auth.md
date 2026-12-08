@@ -55,9 +55,13 @@ Sets `Authorization: Basic <base64(user:password)>`.
 
 {{< code file="client/auth/main.go" lang="go" region="apiKeyAuth" >}}
 
-`in` must be `"header"` or `"query"`. Anything else returns nil — at
-which point you'll silently send the request unauthenticated, so check
-your spelling.
+`in` is `"header"`, `"query"` or `"cookie"`, in any case. With
+`"cookie"`, the writer adds `name=value` to the `Cookie` header and keeps
+the cookies already set there.
+
+For any other value of `in`, and for a cookie name or value that
+[`http.Cookie.Valid`](https://pkg.go.dev/net/http#Cookie.Valid) rejects,
+the request fails with an error before it is sent.
 
 ### `BearerToken(token)` — RFC 6750 OAuth2 access tokens
 
