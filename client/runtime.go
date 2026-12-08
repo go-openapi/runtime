@@ -483,11 +483,11 @@ func (r *Runtime) prepareRequest(operation *runtime.ClientOperation) (*request.R
 	}
 
 	if auth == nil && r.DefaultAuthentication != nil {
-		auth = runtime.ClientAuthInfoWriterFunc(func(req runtime.ClientRequest, reg strfmt.Registry) error {
+		auth = runtime.ClientAuthInfoWriterContextFunc(func(ctx context.Context, req runtime.ClientRequest, reg strfmt.Registry) error {
 			if req.GetHeaderParams().Get(runtime.HeaderAuthorization) != "" {
 				return nil
 			}
-			return r.DefaultAuthentication.AuthenticateRequest(req, reg)
+			return request.Authenticate(ctx, r.DefaultAuthentication, req, reg)
 		})
 	}
 

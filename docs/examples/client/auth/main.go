@@ -9,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -36,6 +37,9 @@ const (
 	apiKey      = "demo-api-key" //nolint:gosec // doc example fixture
 )
 
+// fetchToken stands in for a call to a token endpoint or a secret store.
+func fetchToken(_ context.Context) (string, error) { return token, nil }
+
 // use silences "declared and not used" diagnostics for snippet-local
 // values that exist only to make the demo compile.
 func use(_ ...any) {}
@@ -46,6 +50,7 @@ func main() {
 	apiKeyAuth()
 	bearerAuth()
 	composeAuth()
+	contextAuth()
 	passThroughAuth()
 	useHMAC()
 }
@@ -94,6 +99,20 @@ func composeAuth() {
 		client.BearerToken(accessToken),
 	)
 	// endsnippet:composeAuth
+}
+
+func contextAuth() {
+	// snippet:contextAuth
+	rt.DefaultAuthentication = runtime.ClientAuthInfoWriterContextFunc(
+		func(ctx context.Context, r runtime.ClientRequest, _ strfmt.Registry) error {
+			tok, err := fetchToken(ctx) // ctx carries the request deadline
+			if err != nil {
+				return err
+			}
+
+			return r.SetHeaderParam(runtime.HeaderAuthorization, "Bearer "+tok)
+		})
+	// endsnippet:contextAuth
 }
 
 func passThroughAuth() {

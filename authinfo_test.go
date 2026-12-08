@@ -4,6 +4,7 @@
 package runtime
 
 import (
+	"context"
 	"testing"
 
 	"github.com/go-openapi/strfmt"
@@ -21,4 +22,41 @@ func TestAuthInfoWriter(t *testing.T) {
 	tr := new(TestClientRequest)
 	require.NoError(t, hand.AuthenticateRequest(tr, nil))
 	assert.EqualT(t, bearerToken, tr.Headers.Get(HeaderAuthorization))
+}
+
+func TestAuthInfoWriterContext(t *testing.T) {
+	type ctxKey struct{}
+
+	var (
+		called bool
+		got    any
+	)
+	hand := ClientAuthInfoWriterContextFunc(func(ctx context.Context, r ClientRequest, _ strfmt.Registry) error {
+		called = true
+		got = ctx.Value(ctxKey{})
+		return r.SetHeaderParam(HeaderAuthorization, "Bearer token")
+	})
+
+	t.Run("AuthenticateRequestContext passes ctx", func(t *testing.T) {
+		ctx := context.WithValue(t.Context(), ctxKey{}, "value")
+		tr := new(TestClientRequest)
+		require.NoError(t, hand.AuthenticateRequestContext(ctx, tr, nil))
+		assert.Equal(t, "value", got)
+		assert.EqualT(t, "Bearer token", tr.Headers.Get(HeaderAuthorization))
+	})
+
+	t.Run("AuthenticateRequest uses a background context", func(t *testing.T) {
+		called, got = false, nil
+		tr := new(TestClientRequest)
+		require.NoError(t, hand.AuthenticateRequest(tr, nil))
+		require.TrueT(t, called)
+		assert.Nil(t, got)
+		assert.EqualT(t, "Bearer token", tr.Headers.Get(HeaderAuthorization))
+	})
+
+	t.Run("implements both interfaces", func(t *testing.T) {
+		var w ClientAuthInfoWriter = hand
+		_, ok := w.(ClientAuthInfoWriterContext)
+		assert.TrueT(t, ok)
+	})
 }

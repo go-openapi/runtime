@@ -4,8 +4,12 @@
 package client
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/go-openapi/strfmt"
 
 	"github.com/go-openapi/testify/v2/assert"
 	"github.com/go-openapi/testify/v2/require"
@@ -116,4 +120,52 @@ func TestAPIKeyAuth_UnknownIn(t *testing.T) {
 	err := writer.AuthenticateRequest(request.New(http.MethodGet, "/", nil), nil)
 	require.Error(t, err)
 	assert.StringContainsT(t, err.Error(), `"body"`)
+}
+
+func TestCompose_ForwardsContextAndRegistry(t *testing.T) {
+	type ctxKey struct{}
+	registry := strfmt.NewFormats()
+
+	var (
+		gotValue    any
+		gotRegistry strfmt.Registry
+		plainCalled bool
+	)
+	withContext := runtime.ClientAuthInfoWriterContextFunc(func(ctx context.Context, _ runtime.ClientRequest, reg strfmt.Registry) error {
+		gotValue = ctx.Value(ctxKey{})
+		gotRegistry = reg
+		return nil
+	})
+	plain := runtime.ClientAuthInfoWriterFunc(func(_ runtime.ClientRequest, reg strfmt.Registry) error {
+		plainCalled = true
+		assert.Equal(t, registry, reg)
+		return nil
+	})
+
+	writer, ok := Compose(plain, nil, withContext).(runtime.ClientAuthInfoWriterContext)
+	require.TrueT(t, ok)
+
+	ctx := context.WithValue(t.Context(), ctxKey{}, "value")
+	require.NoError(t, writer.AuthenticateRequestContext(ctx, request.New(http.MethodGet, "/", nil), registry))
+
+	assert.TrueT(t, plainCalled)
+	assert.Equal(t, "value", gotValue)
+	assert.Equal(t, registry, gotRegistry)
+}
+
+func TestCompose_StopsOnError(t *testing.T) {
+	errAuth := errors.New("auth failed")
+	var secondCalled bool
+
+	writer := Compose(
+		runtime.ClientAuthInfoWriterFunc(func(_ runtime.ClientRequest, _ strfmt.Registry) error { return errAuth }),
+		runtime.ClientAuthInfoWriterFunc(func(_ runtime.ClientRequest, _ strfmt.Registry) error {
+			secondCalled = true
+			return nil
+		}),
+	)
+
+	err := writer.AuthenticateRequest(request.New(http.MethodGet, "/", nil), nil)
+	require.ErrorIs(t, err, errAuth)
+	assert.FalseT(t, secondCalled)
 }

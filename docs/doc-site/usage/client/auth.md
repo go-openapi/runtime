@@ -26,7 +26,9 @@ type ClientAuthInfoWriterFunc func(ClientRequest, strfmt.Registry) error
 ```
 
 See [`runtime.ClientAuthInfoWriter`](https://pkg.go.dev/github.com/go-openapi/runtime#ClientAuthInfoWriter)
-for the authoritative definition. Anything with that signature can be
+for the authoritative definition. A writer may also implement
+[`runtime.ClientAuthInfoWriterContext`](https://pkg.go.dev/github.com/go-openapi/runtime#ClientAuthInfoWriterContext)
+to receive the request context: see [Using the request context](#using-the-request-context). Anything with that signature can be
 used as auth. The `ClientRequest` argument exposes `SetHeaderParam`,
 `SetQueryParam`, `SetBodyParam` — i.e. the same surface generated
 parameter types use to encode themselves.
@@ -80,7 +82,8 @@ request — say an API key plus a bearer token — chain them:
 {{< code file="client/auth/main.go" lang="go" region="composeAuth" >}}
 
 Nil writers in the list are skipped silently. The first non-nil
-writer that returns an error short-circuits the chain.
+writer that returns an error short-circuits the chain. `Compose` passes
+the request context and the `strfmt.Registry` on to each writer.
 
 ### `PassThroughAuth` — explicit "no auth"
 
@@ -89,6 +92,25 @@ A no-op writer. Use it when the operation requires *some* writer
 but no actual credential should be attached.
 
 {{< code file="client/auth/main.go" lang="go" region="passThroughAuth" >}}
+
+## Using the request context
+
+A writer that fetches its credentials at request time — from a token
+endpoint, a secret store, a session — needs the request context to
+honour cancellation and deadlines. Implement
+`runtime.ClientAuthInfoWriterContext`, or wrap a function with
+`runtime.ClientAuthInfoWriterContextFunc`:
+
+{{< code file="client/auth/main.go" lang="go" region="contextAuth" >}}
+
+The runtime calls `AuthenticateRequestContext` when the writer has it,
+and `AuthenticateRequest` otherwise. The context derives from the one
+passed to `SubmitContext` (or the generated `…Context` methods), with
+the request timeout applied: time spent fetching a token counts against
+that timeout.
+
+A `ClientAuthInfoWriterContextFunc` also works where only a plain
+`ClientAuthInfoWriter` is called: it then runs with `context.Background()`.
 
 ## Writing your own
 

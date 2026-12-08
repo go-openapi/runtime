@@ -4,6 +4,7 @@
 package client
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/go-openapi/strfmt"
 
 	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/runtime/client/internal/request"
 )
 
 const headerCookie = "Cookie"
@@ -91,13 +93,16 @@ func BearerToken(token string) runtime.ClientAuthInfoWriter {
 
 // Compose combines multiple ClientAuthInfoWriters into a single one.
 // Useful when multiple auth headers are needed.
+//
+// Compose passes the request context to the writers that implement
+// [runtime.ClientAuthInfoWriterContext], and skips nil writers.
 func Compose(auths ...runtime.ClientAuthInfoWriter) runtime.ClientAuthInfoWriter {
-	return runtime.ClientAuthInfoWriterFunc(func(r runtime.ClientRequest, _ strfmt.Registry) error {
+	return runtime.ClientAuthInfoWriterContextFunc(func(ctx context.Context, r runtime.ClientRequest, reg strfmt.Registry) error {
 		for _, auth := range auths {
 			if auth == nil {
 				continue
 			}
-			if err := auth.AuthenticateRequest(r, nil); err != nil {
+			if err := request.Authenticate(ctx, auth, r, reg); err != nil {
 				return err
 			}
 		}
