@@ -44,7 +44,9 @@ func TestTextConsumer(t *testing.T) {
 	// can't consume nil ptr's or unsupported types
 	require.Error(t, cons.Consume(bytes.NewBufferString(consProdText), nil))
 	require.Error(t, cons.Consume(bytes.NewBufferString(consProdText), 42))
-	require.Error(t, cons.Consume(bytes.NewBufferString(consProdText), &struct{}{}))
+	err := cons.Consume(bytes.NewBufferString(consProdText), &struct{}{})
+	require.Error(t, err)
+	assert.StringContainsT(t, err.Error(), "cannot decode text into *struct {}")
 }
 
 type textUnmarshalDummy struct {

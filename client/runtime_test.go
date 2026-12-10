@@ -1433,3 +1433,66 @@ func serverBuilder(t testing.TB, result []task) (string, func()) {
 
 	return hu.Host, server.Close
 }
+
+func TestRuntime_ConsumeErrorNamesMediaType(t *testing.T) {
+	// The server sends JSON as text/plain: the text consumer cannot fill a slice of structs.
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Add(runtime.HeaderContentType, runtime.TextMime)
+		rw.WriteHeader(http.StatusOK)
+		_, _ = rw.Write([]byte(`[{"id":1}]`))
+	}))
+	defer server.Close()
+
+	hu, err := url.Parse(server.URL)
+	require.NoError(t, err)
+
+	submit := func(rt *Runtime, readErr error) (any, error) {
+		return rt.Submit(&runtime.ClientOperation{
+			ID:          operationID,
+			Method:      http.MethodGet,
+			PathPattern: "/",
+			Params: runtime.ClientRequestWriterFunc(func(_ runtime.ClientRequest, _ strfmt.Registry) error {
+				return nil
+			}),
+			Reader: runtime.ClientResponseReaderFunc(func(response runtime.ClientResponse, consumer runtime.Consumer) (any, error) {
+				if readErr != nil {
+					return nil, readErr
+				}
+				var res []task
+				if e := consumer.Consume(response.Body(), &res); e != nil {
+					return nil, e
+				}
+
+				return res, nil
+			}),
+		})
+	}
+
+	t.Run("a decoding error names the media type, the status and the target", func(t *testing.T) {
+		_, err := submit(New(hu.Host, "/", []string{schemeHTTP}), nil)
+		require.Error(t, err)
+		assert.StringContainsT(t, err.Error(), `consume "text/plain" response (status 200)`)
+		assert.StringContainsT(t, err.Error(), "cannot decode text into *[]client.task")
+	})
+
+	t.Run("an error from the reader is returned as it is", func(t *testing.T) {
+		readErr := errors.New("typed response")
+		_, err := submit(New(hu.Host, "/", []string{schemeHTTP}), readErr)
+		require.ErrorIs(t, err, readErr)
+		assert.Equal(t, "typed response", err.Error())
+	})
+
+	t.Run("a JSON consumer under text/plain decodes the body", func(t *testing.T) {
+		rt := New(hu.Host, "/", []string{schemeHTTP})
+		rt.Consumers[runtime.TextMime] = runtime.JSONConsumer()
+		res, err := submit(rt, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []task{{ID: 1}}, res)
+	})
+}
+
+func TestAnnotateConsumerKeepsEOF(t *testing.T) {
+	cons := annotateConsumer(runtime.ConsumerFunc(func(io.Reader, any) error { return io.EOF }), runtime.JSONMime, http.StatusOK)
+	err := cons.Consume(nil, nil)
+	require.True(t, err == io.EOF) //nolint:errorlint // older generated clients compare io.EOF with ==
+}
