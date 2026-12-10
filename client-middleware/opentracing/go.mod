@@ -3,7 +3,7 @@ module github.com/go-openapi/runtime/client-middleware/opentracing
 require (
 	github.com/go-openapi/runtime v0.33.5
 	github.com/go-openapi/strfmt v0.27.5
-	github.com/go-openapi/testify/v2 v2.8.1
+	github.com/go-openapi/testify/v2 v2.8.2
 	github.com/opentracing/opentracing-go v1.2.0
 )
 
@@ -15,19 +15,19 @@ require (
 	github.com/go-openapi/errors v0.22.9 // indirect
 	github.com/go-openapi/jsonpointer v1.0.3 // indirect
 	github.com/go-openapi/jsonreference v1.0.3 // indirect
-	github.com/go-openapi/loads v0.25.4 // indirect
+	github.com/go-openapi/loads v0.25.5 // indirect
 	github.com/go-openapi/runtime/server-middleware v0.33.5 // indirect
 	github.com/go-openapi/spec v1.0.2 // indirect
 	github.com/go-openapi/swag/conv v0.29.3 // indirect
 	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
 	github.com/go-openapi/swag/jsonutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.2 // indirect
+	github.com/go-openapi/swag/loading v0.29.3 // indirect
 	github.com/go-openapi/swag/mangling v0.29.2 // indirect
 	github.com/go-openapi/swag/pools v0.29.3 // indirect
 	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
 	github.com/go-openapi/swag/typeutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.2 // indirect
-	github.com/go-openapi/validate v1.0.3 // indirect
+	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
+	github.com/go-openapi/validate v1.0.4 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/oklog/ulid/v2 v2.1.2 // indirect
