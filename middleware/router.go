@@ -59,9 +59,7 @@ func (r RouteParams) GetOK(name string) ([]string, bool, bool) {
 
 // NewRouter creates a new context-aware router [middleware].
 func NewRouter(ctx *Context, next http.Handler) http.Handler {
-	if ctx.router == nil {
-		ctx.router = DefaultRouter(ctx.spec, ctx.api, WithDefaultRouterLoggerFunc(ctx.debugLogf))
-	}
+	_ = ctx.getRouter() // build the default router here, not on the first request
 
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if _, rCtx, ok := ctx.RouteInfo(r); ok {

@@ -80,6 +80,7 @@ type Context struct {
 	analyzer         *analysis.Spec
 	api              RoutableAPI
 	router           Router
+	routerOnce       sync.Once            // see getRouter
 	debugLogf        func(string, ...any) // a logging function to debug context and all components using it
 	ignoreParameters bool                 // see SetIgnoreParameters / WithIgnoreParameters
 	matchSuffix      bool                 // see SetMatchSuffix / WithMatchSuffix
@@ -422,7 +423,7 @@ func (c *Context) ContentType(request *http.Request) (string, string, *http.Requ
 
 // LookupRoute looks a route up and returns true when it is found.
 func (c *Context) LookupRoute(request *http.Request) (*MatchedRoute, bool) {
-	if route, ok := c.router.Lookup(request.Method, request.URL.EscapedPath()); ok {
+	if route, ok := c.getRouter().Lookup(request.Method, request.URL.EscapedPath()); ok {
 		return route, ok
 	}
 	return nil, false
@@ -471,7 +472,7 @@ func (c *Context) ResponseFormat(r *http.Request, offers []string) (string, *htt
 
 // AllowedMethods gets the allowed methods for the path of this request.
 func (c *Context) AllowedMethods(request *http.Request) []string {
-	return c.router.OtherMethods(request.Method, request.URL.EscapedPath())
+	return c.getRouter().OtherMethods(request.Method, request.URL.EscapedPath())
 }
 
 // ResetAuth removes the current principal from the request context.
@@ -669,6 +670,21 @@ func (c *Context) authorizeImpl(request *http.Request, route *MatchedRoute) (any
 	rCtx = stdContext.WithValue(rCtx, ctxSecurityPrincipal, usr)
 	rCtx = stdContext.WithValue(rCtx, ctxSecurityScopes, route.Authenticator.AllScopes())
 	return usr, request.WithContext(rCtx), nil
+}
+
+// getRouter returns the router of the context.
+//
+// When the context was created with a nil [Router], the first call builds a [DefaultRouter]. The router is built on
+// first use, so it holds the handlers, consumers and producers the API has at that time. A [sync.Once] guards the
+// build: concurrent first requests build one router.
+func (c *Context) getRouter() Router {
+	c.routerOnce.Do(func() {
+		if c.router == nil {
+			c.router = DefaultRouter(c.spec, c.api, WithDefaultRouterLoggerFunc(c.debugLogf))
+		}
+	})
+
+	return c.router
 }
 
 func (c *Context) bindRequestBody(request *http.Request, route *MatchedRoute) (string, runtime.Consumer, error) {
