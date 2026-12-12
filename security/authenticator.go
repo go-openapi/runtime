@@ -61,6 +61,9 @@ type UserPassAuthentication func(string, string) (any, error)
 // UserPassAuthenticationCtx is the [context.Context]-aware variant of
 // [UserPassAuthentication]. The same constant-time-comparison guidance
 // applies.
+//
+// The returned context replaces the context of the request. Return nil to keep
+// the current one, for instance with an error.
 type UserPassAuthenticationCtx func(context.Context, string, string) (context.Context, any, error)
 
 // TokenAuthentication validates an API-key token.
@@ -73,6 +76,9 @@ type TokenAuthentication func(string) (any, error)
 // TokenAuthenticationCtx is the [context.Context]-aware variant of
 // [TokenAuthentication]. The same constant-time-comparison guidance
 // applies.
+//
+// The returned context replaces the context of the request. Return nil to keep
+// the current one, for instance with an error.
 type TokenAuthenticationCtx func(context.Context, string) (context.Context, any, error)
 
 // ScopedTokenAuthentication validates a bearer/OAuth2 token along with the
@@ -86,6 +92,9 @@ type ScopedTokenAuthentication func(string, []string) (any, error)
 // ScopedTokenAuthenticationCtx is the [context.Context]-aware variant of
 // [ScopedTokenAuthentication]. The same constant-time-comparison guidance
 // applies.
+//
+// The returned context replaces the context of the request. Return nil to keep
+// the current one, for instance with an error.
 type ScopedTokenAuthenticationCtx func(context.Context, string, []string) (context.Context, any, error)
 
 var DefaultRealmName = "API"
@@ -159,6 +168,7 @@ func BasicAuthRealmCtx(realm string, authenticate UserPassAuthenticationCtx) run
 	return HttpAuthenticator(func(r *http.Request) (bool, any, error) {
 		if usr, pass, ok := r.BasicAuth(); ok {
 			ctx, p, err := authenticate(r.Context(), usr, pass)
+			ctx = contextOr(ctx, r.Context())
 			if err != nil {
 				ctx = context.WithValue(ctx, failedBasicAuth, realm)
 			}
@@ -205,7 +215,7 @@ func APIKeyAuthCtx(name, in string, authenticate TokenAuthenticationCtx) runtime
 		}
 
 		ctx, p, err := authenticate(r.Context(), token)
-		*r = *r.WithContext(ctx)
+		*r = *r.WithContext(contextOr(ctx, r.Context()))
 		return true, p, err
 	})
 }
@@ -296,7 +306,19 @@ func BearerAuthCtx(name string, authenticate ScopedTokenAuthenticationCtx) runti
 
 		rctx := context.WithValue(r.Request.Context(), oauth2SchemeName, name)
 		ctx, p, err := authenticate(rctx, token, r.RequiredScopes)
-		*r.Request = *r.Request.WithContext(ctx)
+		*r.Request = *r.Request.WithContext(contextOr(ctx, rctx))
 		return true, p, err
 	})
+}
+
+// contextOr returns ctx, or fallback when ctx is nil.
+//
+// A credential check may return a nil context, most often with an error: passing
+// it to [http.Request.WithContext] would panic.
+func contextOr(ctx, fallback context.Context) context.Context {
+	if ctx == nil {
+		return fallback
+	}
+
+	return ctx
 }
