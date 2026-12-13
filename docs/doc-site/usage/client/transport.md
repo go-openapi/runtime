@@ -109,11 +109,24 @@ Option highlights (the full struct is in the godoc):
 
 | Group                | Fields                                                                                              |
 |----------------------|-----------------------------------------------------------------------------------------------------|
-| Client cert (paths)  | `Certificate`, `Key`                                                                                |
+| Client cert (paths)  | `Certificate`, `Key`, `KeyPassphrase` (for an encrypted key)                                        |
 | Client cert (loaded) | `LoadedCertificate`, `LoadedKey`                                                                    |
 | Server CAs           | `CA`, `LoadedCA`, `LoadedCAPool` (combined with each other; otherwise the system pool is used)      |
 | Hostname / verify    | `ServerName`, `InsecureSkipVerify` (ignored when `ServerName` is set), `VerifyPeerCertificate`, `VerifyConnection` |
 | Resumption           | `SessionTicketsDisabled`, `ClientSessionCache`                                                      |
+
+`KeyPassphrase` decrypts a PKCS#8 key (`BEGIN ENCRYPTED PRIVATE KEY`) with
+PBKDF2 (HMAC-SHA-256, SHA-384 or SHA-512) and AES-CBC, the default of
+`openssl genrsa -aes256` in OpenSSL 3. Older encryptions return an error.
+Convert the key:
+
+```sh
+openssl pkcs8 -topk8 -v2 aes-256-cbc -v2prf hmacWithSHA256 -in old.key -out new.key
+```
+
+For a key in memory, for example from a secret manager, use
+[`security.X509KeyPair`](https://pkg.go.dev/github.com/go-openapi/runtime/security#X509KeyPair).
+Servers can use it too, or `security.LoadX509KeyPair` for files.
 
 `TLSClientAuth` always returns a config with `MinVersion = TLS 1.2`.
 
