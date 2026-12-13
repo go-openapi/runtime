@@ -18,7 +18,10 @@ import (
 	"github.com/go-openapi/swag/typeutils"
 )
 
-var errEmptySubject = stderrors.New("security.StaticSubjects: empty subject in the set")
+var (
+	errEmptySubject = stderrors.New("security.StaticSubjects: empty subject in the set")
+	errEmptyKey     = stderrors.New("security.StaticKeys: empty API key in the set")
+)
 
 // CheckUserPass adapts a function that checks a user and a password to the form of [BasicAuthCtx], which returns a context.
 //
@@ -148,8 +151,18 @@ func StaticSubjects[P any](subjects map[string]P) func(context.Context, *x509.Ce
 //
 // The lookup compares the key with every known key in constant time. Use it for tests and for services with a few keys.
 //
-// StaticKeys panics when a key is empty: most likely, it comes from an environment variable that is not set.
+// When a key of the set is empty, the returned function fails for every key. Most likely, the empty key comes from an
+// environment variable that is not set. This is not a rejected credential: the error has no status, and the runtime
+// replies with status 500.
 func StaticKeys[P any](keys map[string]P) func(context.Context, string) (P, error) {
+	if _, found := keys[""]; found {
+		return func(context.Context, string) (P, error) {
+			var none P
+
+			return none, errEmptyKey
+		}
+	}
+
 	type entry struct {
 		digest    [sha256.Size]byte
 		principal P
@@ -157,9 +170,6 @@ func StaticKeys[P any](keys map[string]P) func(context.Context, string) (P, erro
 
 	entries := make([]entry, 0, len(keys))
 	for key, principal := range keys {
-		if key == "" {
-			panic("security.StaticKeys: empty API key")
-		}
 		entries = append(entries, entry{digest: sha256.Sum256([]byte(key)), principal: principal})
 	}
 

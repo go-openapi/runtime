@@ -278,12 +278,6 @@ func checkScopedToken() {
 }
 
 func staticKeys() {
-	if os.Getenv("ROBOT_KEY") == "" {
-		// StaticKeys panics on an empty key: this demo runs only when the
-		// variable is set.
-		return
-	}
-
 	// snippet:staticKeys
 	authn := security.APIKeyAuthCtx("X-API-Key", "header", security.CheckToken(
 		security.StaticKeys(map[string]any{

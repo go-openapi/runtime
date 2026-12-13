@@ -244,8 +244,9 @@ Scopes are compared as plain strings. If your `admin` scope implies
 `read`, return both.
 
 `StaticKeys` is a ready-made function for `CheckToken`: it looks an API
-key up in a fixed set, in constant time. It panics when a key is empty,
-most often because an environment variable is not set:
+key up in a fixed set, in constant time. If a key of the set is empty,
+most often because an environment variable is not set, every request with
+an API key fails with a 500:
 
 {{< code file="server/security/main.go" lang="go" region="staticKeys" >}}
 

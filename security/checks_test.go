@@ -153,5 +153,12 @@ func TestStaticKeys(t *testing.T) {
 		assert.Empty(t, got)
 	}
 
-	assert.Panics(t, func() { StaticKeys(map[string]string{"first": "a", "": "b"}) })
+	t.Run("with an empty key in the set", func(t *testing.T) {
+		check := StaticKeys(map[string]string{"first": "a", "": "b"})
+		for _, key := range []string{"", "first", "third"} {
+			got, err := check(t.Context(), key)
+			require.ErrorIs(t, err, errEmptyKey)
+			assert.Empty(t, got)
+		}
+	})
 }
