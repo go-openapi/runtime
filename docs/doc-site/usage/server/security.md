@@ -116,9 +116,8 @@ the request: return `errors.Unauthenticated(...)` to get a 401, as
 above; a plain `error` gives a 500.
 
 `security.FailedBasicAuth(r)` / `FailedBasicAuthCtx(ctx)` returns the
-realm name when basic auth has been attempted and failed. Useful from
-custom error handlers that want to render a `WWW-Authenticate`
-challenge.
+realm name when basic auth rejected the request. It is empty when
+another scheme accepted the request.
 
 ## `APIKeyAuth` — header, query or cookie
 
@@ -176,6 +175,32 @@ request via `security.OAuth2SchemeName(r)` /
 `security.OAuth2SchemeNameCtx(ctx)`. That's the hook point for code
 that needs to know *which* OAuth2 entry was applied (handy when a
 spec declares multiple OAuth2 flows).
+
+## `WWW-Authenticate` challenges
+
+When the request is rejected with status 401 or 403, the runtime adds
+one `WWW-Authenticate` header for each scheme it tried:
+
+| Scheme | Case | Header |
+|---|---|---|
+| basic | no credential, or rejected | `Basic realm="API"` |
+| bearer | no token | `Bearer realm="API"` |
+| bearer | your callback returns a 401 | `Bearer realm="API", error="invalid_token"` |
+| bearer | your callback returns a 403 | `Bearer realm="API", error="insufficient_scope", scope="read admin"` |
+| API key | any | none: no HTTP scheme is registered for API keys |
+
+The `scope` value lists the scopes required by the operation.
+
+A request accepted by one scheme gets no challenge, even if the
+authorizer or the handler then returns an error.
+
+To change the header, or to remove it, use a custom `ServeError`: the
+runtime sets the header before it calls this function. The runtime does
+not add its challenges if your middleware has already set the header.
+
+An authenticator that you write with `HTTPAuthenticator` or
+`ScopedAuthenticator` sends no challenge, unless it calls one of the
+constructors above.
 
 ## Authorizer
 

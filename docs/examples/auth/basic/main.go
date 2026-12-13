@@ -51,7 +51,7 @@ func use(_ ...any) {}
 
 func main() {
 	registerBasicAuth()
-	failedBasicAuthChallenge()
+	removeBasicChallenge()
 }
 
 // --- Snippets -------------------------------------------------------
@@ -76,17 +76,17 @@ func registerBasicAuth() {
 	use(api)
 }
 
-func failedBasicAuthChallenge() {
+func removeBasicChallenge() {
 	api := untyped.NewAPI(doc).WithJSONDefaults()
 
-	// snippet:failedBasicAuthChallenge
+	// snippet:removeBasicChallenge
 	api.ServeError = func(w http.ResponseWriter, r *http.Request, err error) {
-		if realm := security.FailedBasicAuthCtx(r.Context()); realm != "" {
-			w.Header().Set("WWW-Authenticate", `Basic realm="`+realm+`"`)
+		if r.Header.Get("X-Requested-With") == "XMLHttpRequest" {
+			w.Header().Del("WWW-Authenticate")
 		}
 		errors.ServeError(w, r, err)
 	}
-	// endsnippet:failedBasicAuthChallenge
+	// endsnippet:removeBasicChallenge
 
 	use(api)
 }

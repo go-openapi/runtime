@@ -77,7 +77,7 @@ patterns:
 - **Read it back from the request context**: for OAuth2 entries, use
   [`security.OAuth2SchemeName(r)`](https://pkg.go.dev/github.com/go-openapi/runtime/security#OAuth2SchemeName)
   to recover the matched scheme name. For Basic, `FailedBasicAuth`
-  reports the realm only on failure.
+  reports the realm only when the request is rejected.
 
 ## Caveats (from the example's own README)
 

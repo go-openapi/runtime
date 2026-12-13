@@ -19,13 +19,15 @@ import (
 	"github.com/go-openapi/swag/typeutils"
 
 	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/runtime/internal/challenge"
 	"github.com/go-openapi/runtime/logger"
 	"github.com/go-openapi/runtime/middleware/untyped"
-	"github.com/go-openapi/runtime/security"
 	"github.com/go-openapi/runtime/server-middleware/docui"
 	"github.com/go-openapi/runtime/server-middleware/mediatype"
 	"github.com/go-openapi/runtime/server-middleware/negotiate"
 )
+
+const headerWWWAuthenticate = "WWW-Authenticate"
 
 // Debug when true turns on verbose logging.
 var Debug = logger.DebugEnabled()
@@ -654,6 +656,13 @@ func (c *Context) authorizeImpl(request *http.Request, route *MatchedRoute) (any
 		}
 		return nil, nil, errors.Unauthenticated("invalid credentials")
 	}
+
+	if len(challenge.From(request.Context())) > 0 {
+		// the request is accepted: drop the challenges of the schemes tried before. The caller keeps using this
+		// request when the authorizer returns an error, so change it in place.
+		*request = *request.WithContext(challenge.With(request.Context(), nil))
+	}
+
 	if route.Authorizer != nil {
 		if err := route.Authorizer.Authorize(request, usr); err != nil {
 			var apiError errors.Error
@@ -732,8 +741,10 @@ func (c *Context) respondWithError(rw http.ResponseWriter, r *http.Request, prod
 		rw.Header().Set(runtime.HeaderContentType, runtime.JSONMime)
 	}
 
-	if realm := security.FailedBasicAuth(r); realm != "" {
-		rw.Header().Set("WWW-Authenticate", fmt.Sprintf("Basic realm=%q", realm))
+	if challenge.AppliesTo(err) && rw.Header().Get(headerWWWAuthenticate) == "" {
+		for _, c := range challenge.From(r.Context()) {
+			rw.Header().Add(headerWWWAuthenticate, c.String())
+		}
 	}
 
 	if route == nil || route.Operation == nil {
