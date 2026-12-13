@@ -155,6 +155,54 @@ func loginServer(t *testing.T, handler http.HandlerFunc) (SessionConfig, *atomic
 	}, &calls
 }
 
+func TestSessionCookie(t *testing.T) {
+	login := func(t *testing.T, cookies ...string) Source[string] {
+		t.Helper()
+
+		cfg, _ := loginServer(t, func(rw http.ResponseWriter, _ *http.Request) {
+			for _, cookie := range cookies {
+				rw.Header().Add(headerSetCookie, cookie)
+			}
+			rw.WriteHeader(http.StatusNoContent)
+		})
+		cfg.Names = []string{"ignored"}
+
+		return SessionCookie(sessionName, cfg)
+	}
+
+	t.Run("feeds an API key sent as a cookie", func(t *testing.T) {
+		source := login(t, "theme=dark", sessionName+"="+sessionValue+"; HttpOnly")
+
+		r := request.New(http.MethodGet, "/", nil)
+		w := APIKey(sessionName, "cookie", New(source))
+		require.NoError(t, request.Authenticate(t.Context(), w, r, nil))
+		assert.EqualT(t, sessionName+"="+sessionValue, r.GetHeaderParams().Get(headerCookie))
+	})
+
+	t.Run("returns the expiry of the cookie", func(t *testing.T) {
+		before := time.Now()
+		_, expiry, err := login(t, "theme=dark; Max-Age=1", sessionName+"="+sessionValue+"; Max-Age=3600")(t.Context())
+		require.NoError(t, err)
+		assert.TrueT(t, expiry.After(before.Add(time.Minute)))
+	})
+
+	t.Run("keeps the last value", func(t *testing.T) {
+		value, _, err := login(t, sessionName+"=old", sessionName+"="+sessionValue)(t.Context())
+		require.NoError(t, err)
+		assert.EqualT(t, sessionValue, value)
+	})
+
+	t.Run("cookie not set", func(t *testing.T) {
+		_, _, err := login(t, "theme=dark")(t.Context())
+		require.Error(t, err)
+	})
+
+	t.Run("empty value", func(t *testing.T) {
+		_, _, err := login(t, sessionName+"=")(t.Context())
+		require.ErrorContains(t, err, `empty "session"`)
+	})
+}
+
 func TestSessionCookies(t *testing.T) {
 	t.Run("cookie set on a redirect", func(t *testing.T) {
 		cfg, _ := loginServer(t, func(rw http.ResponseWriter, req *http.Request) {

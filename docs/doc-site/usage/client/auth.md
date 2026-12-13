@@ -184,6 +184,12 @@ and `credentials.Cookies` adds the cookies to the `Cookie` header:
 The redirect policy of the client strips the `Cookie` header on a
 redirect to another host, like the other credentials.
 
+When the API reads only one cookie, `credentials.SessionCookie` runs the
+same login and returns the value of that cookie as a string. Use it with
+`credentials.APIKey`:
+
+{{< code file="client/auth/main.go" lang="go" region="sessionCookie" >}}
+
 For a single cookie you already hold, such as a token from a secret
 store, use `credentials.APIKey(name, "cookie", cache)`.
 

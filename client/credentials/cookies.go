@@ -106,6 +106,32 @@ func SessionCookies(cfg SessionConfig) Source[[]*http.Cookie] {
 	}
 }
 
+// SessionCookie returns a source that logs in like [SessionCookies], and keeps
+// the value of the cookie called name.
+//
+// Use it with [APIKey] and in set to "cookie", when the API reads one cookie.
+// name replaces [SessionConfig.Names]. A login response that does not set the
+// cookie fails, and so does an empty value.
+func SessionCookie(name string, cfg SessionConfig) Source[string] {
+	cfg.Names = []string{name}
+	login := SessionCookies(cfg)
+
+	return func(ctx context.Context) (string, time.Time, error) {
+		cookies, expiry, err := login(ctx)
+		if err != nil {
+			return "", time.Time{}, err
+		}
+
+		// a response that sets the cookie twice replaces the first value
+		value := cookies[len(cookies)-1].Value
+		if value == "" {
+			return "", time.Time{}, fmt.Errorf("session cookies: the login response set an empty %q", name)
+		}
+
+		return value, expiry, nil
+	}
+}
+
 // keepCookies selects the cookies to keep among set, and returns their
 // earliest expiry.
 //
