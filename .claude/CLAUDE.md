@@ -31,7 +31,7 @@ Packages in the root module:
 | `middleware/denco` | Internal path-pattern router |
 | `middleware/header` | Deprecated shim — re-exports `server-middleware/negotiate/header` |
 | `middleware/untyped` | Untyped (reflection-based) API request/response handling |
-| `security` | Auth scheme implementations: Basic, API Key, Bearer/OAuth2 (with `*Ctx` context-aware variants) |
+| `security` | Auth scheme implementations: Basic, API Key, Bearer/OAuth2, TLS client certificate (with `*Ctx` context-aware variants) |
 | `logger` | `Logger` interface with `Printf`/`Debugf`; debug enabled via `SWAGGER_DEBUG` or `DEBUG` env vars |
 | `flagext` | CLI flag extensions (e.g. `ByteSize`) |
 | `yamlpc` | YAML producer/consumer support |

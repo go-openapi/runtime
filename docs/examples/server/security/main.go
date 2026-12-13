@@ -10,7 +10,10 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"net/http"
+	"net/netip"
 	"os"
 
 	"github.com/go-openapi/errors"
@@ -103,6 +106,8 @@ func main() {
 	apiKeyAuthHeader()
 	apiKeyAuthCookie()
 	cookieOrBearer()
+	clientCertAuth()
+	clientCertFromProxy()
 	bearerAuthScopes()
 	checkScopedToken()
 	staticKeys()
@@ -168,6 +173,39 @@ func apiKeyAuthCookie() {
 		},
 	)
 	// endsnippet:apiKeyAuthCookie
+
+	use(authn)
+}
+
+func clientCertAuth() {
+	partnerCAs := x509.NewCertPool()
+
+	// snippet:clientCertAuth
+	// the server asks for a certificate, and accepts connections without one
+	tlsConfig := &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		ClientAuth: tls.RequestClientCert,
+	}
+
+	authn := security.ClientCertAuth(func(cert *x509.Certificate) (any, error) {
+		return security.CertSubject(cert), nil
+	}, security.WithClientCAs(partnerCAs))
+	// endsnippet:clientCertAuth
+
+	use(tlsConfig, authn)
+}
+
+func clientCertFromProxy() {
+	// snippet:clientCertFromProxy
+	proxy := netip.MustParsePrefix("10.0.0.0/28")
+
+	authn := security.ClientCertAuth(func(cert *x509.Certificate) (any, error) {
+		return security.CertSubject(cert), nil
+	}, security.WithClientCertHeader(func(r *http.Request) bool {
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		return err == nil && proxy.Contains(peer.Addr().Unmap())
+	}))
+	// endsnippet:clientCertFromProxy
 
 	use(authn)
 }
