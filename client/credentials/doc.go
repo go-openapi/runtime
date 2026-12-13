@@ -13,7 +13,8 @@
 // [ClientCredentials] and [RefreshToken] are ready-made sources for the
 // OAuth2 client credentials and refresh token grants (RFC 6749).
 // [SessionCookies] logs in and keeps the session cookies of the response.
-// They only use the standard library.
+// They only use the standard library. [Static] wraps a credential that does not
+// change.
 //
 // Use a writer as [client.Runtime.DefaultAuthentication], or pass it as the
 // authInfo argument of a generated client method:

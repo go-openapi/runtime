@@ -128,6 +128,11 @@ its expiry. `credentials.New` wraps it in a `Cache[T]`:
 * `Invalidate` drops the value, for example after the server rejects
   a revoked token.
 
+For a credential that does not change, `credentials.Static(value)`
+returns a `Cache[T]` that always holds `value`. If the value is empty,
+for example because an environment variable is not set, the request
+fails before it is sent.
+
 The writers `credentials.Bearer`, `credentials.APIKey`,
 `credentials.Basic` and `credentials.OAuth2` read a cache on each
 request:

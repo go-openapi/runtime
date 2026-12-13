@@ -82,6 +82,23 @@ func New[T any](src Source[T], opts ...Option) *Cache[T] {
 	return c
 }
 
+// Static returns a [Cache] that always holds value, for a credential that does not change.
+//
+// If value is the zero value of T, [Cache.Get] returns an error, and so does a request that needs the
+// credential. This happens for example when value comes from an environment variable that is not set.
+//
+// T cannot be a slice: for a cookie with a fixed value, use [APIKey] with in set to "cookie".
+func Static[T comparable](value T) *Cache[T] {
+	return New(func(context.Context) (T, time.Time, error) {
+		var zero T
+		if value == zero {
+			return zero, time.Time{}, errEmptyStatic
+		}
+
+		return value, time.Time{}, nil
+	})
+}
+
 // Get returns the cached value, or calls the source when the value is
 // missing, invalidated, or expires within the leeway.
 //
@@ -176,7 +193,10 @@ func (c *Cache[T]) run(ctx context.Context, f *fetch[T]) {
 	f.value, expiry, f.err = c.src(ctx)
 }
 
-var errSourcePanicked = errors.New("credentials: source panicked")
+var (
+	errSourcePanicked = errors.New("credentials: source panicked")
+	errEmptyStatic    = errors.New("credentials: the static credential is empty")
+)
 
 func isContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
