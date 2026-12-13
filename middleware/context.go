@@ -802,7 +802,7 @@ func (c *Context) respondWithCode(rw http.ResponseWriter, r *http.Request, route
 }
 
 // uiOptionsForHandler bridges the deprecated [UIOption] set to the new [docui.Option] set.
-func (c Context) uiOptionsForHandler(opts []UIOption) []docui.Option {
+func (c *Context) uiOptionsForHandler(opts []UIOption) []docui.Option {
 	uiOpts := uiOptionsWithDefaults(opts)
 
 	return uiOpts.toFuncOptions()
