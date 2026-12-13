@@ -402,3 +402,29 @@ func TestAuthenticateOptional(t *testing.T) {
 
 	require.Equal(t, ra6, *route.Authenticator)
 }
+
+func TestAuthenticateMissingAuthenticator(t *testing.T) {
+	for name, schemes := range map[string][]string{
+		"alone":               {"missing"},
+		"after another one":   {testAuthenticator, "missing"},
+		"before another one":  {"missing", testAuthenticator},
+		"with a nil function": {testAuthenticator, "nil"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			counted := newCountAuthenticator(true, valTheUser, nil)
+			ras := RouteAuthenticators{{
+				Authenticator: map[string]runtime.Authenticator{testAuthenticator: counted, "nil": nil},
+				Schemes:       schemes,
+			}}
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			require.NoError(t, err)
+
+			ok, principal, err := ras.Authenticate(req, &MatchedRoute{})
+			require.NoError(t, err)
+			require.FalseT(t, ok)
+			require.Nil(t, principal)
+			require.EqualT(t, 0, counted.count)
+		})
+	}
+}
