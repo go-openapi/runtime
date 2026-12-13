@@ -176,6 +176,35 @@ request via `security.OAuth2SchemeName(r)` /
 that needs to know *which* OAuth2 entry was applied (handy when a
 spec declares multiple OAuth2 flows).
 
+## Simple checks
+
+Most checks only say who the caller is. These helpers turn such a
+function into the `*Ctx` form:
+
+| Helper | Your function |
+|---|---|
+| `CheckUserPass` | `func(ctx, user, password) (P, error)` |
+| `CheckToken` | `func(ctx, token) (P, error)` |
+| `CheckScopedToken` | `func(ctx, token) (P, []string, error)` |
+
+`P` is the type of your principal. Use `any` when you pass the result to
+`BasicAuthCtx`, `APIKeyAuthCtx` or `BearerAuthCtx` yourself.
+
+With `CheckScopedToken`, return the scopes granted to the token. The
+helper compares them with the scopes required by the operation, and
+rejects the request with a 403 if one is missing:
+
+{{< code file="server/security/main.go" lang="go" region="checkScopedToken" >}}
+
+Scopes are compared as plain strings. If your `admin` scope implies
+`read`, return both.
+
+`StaticKeys` is a ready-made function for `CheckToken`: it looks an API
+key up in a fixed set, in constant time. It panics when a key is empty,
+most often because an environment variable is not set:
+
+{{< code file="server/security/main.go" lang="go" region="staticKeys" >}}
+
 ## `WWW-Authenticate` challenges
 
 When the request is rejected with status 401 or 403, the runtime adds
