@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"os"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/loads"
@@ -103,6 +104,8 @@ func main() {
 	apiKeyAuthCookie()
 	cookieOrBearer()
 	bearerAuthScopes()
+	checkScopedToken()
+	staticKeys()
 	registerAuthorized()
 	readPrincipal(nil)
 }
@@ -216,6 +219,40 @@ func bearerAuthScopes() {
 		},
 	)
 	// endsnippet:bearerAuthScopes
+
+	use(authn)
+}
+
+func checkScopedToken() {
+	// snippet:checkScopedToken
+	authn := security.BearerAuthCtx("oauth2", security.CheckScopedToken(
+		func(_ context.Context, token string) (any, []string, error) {
+			principal, ok := tokens.Verify(token)
+			if !ok {
+				return nil, nil, errors.Unauthenticated("bearer")
+			}
+			return principal, principal.scopes, nil
+		},
+	))
+	// endsnippet:checkScopedToken
+
+	use(authn)
+}
+
+func staticKeys() {
+	if os.Getenv("ROBOT_KEY") == "" {
+		// StaticKeys panics on an empty key: this demo runs only when the
+		// variable is set.
+		return
+	}
+
+	// snippet:staticKeys
+	authn := security.APIKeyAuthCtx("X-API-Key", "header", security.CheckToken(
+		security.StaticKeys(map[string]any{
+			os.Getenv("ROBOT_KEY"): &appPrincipal{ID: "robot"},
+		}),
+	))
+	// endsnippet:staticKeys
 
 	use(authn)
 }
