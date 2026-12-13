@@ -87,6 +87,7 @@ func main() {
 	clientCredentialsAuth()
 	refreshTokenAuth()
 	sessionCookiesAuth()
+	sessionCookieAuth(credentials.SessionConfig{})
 	cachedBearerAuth()
 	passThroughAuth()
 	useHMAC()
@@ -197,6 +198,13 @@ func sessionCookiesAuth() {
 	}))
 	rt.DefaultAuthentication = credentials.Cookies(session)
 	// endsnippet:sessionCookies
+}
+
+func sessionCookieAuth(login credentials.SessionConfig) {
+	// snippet:sessionCookie
+	session := credentials.New(credentials.SessionCookie("session", login))
+	rt.DefaultAuthentication = credentials.APIKey("session", "cookie", session)
+	// endsnippet:sessionCookie
 }
 
 func cachedBearerAuth() {
