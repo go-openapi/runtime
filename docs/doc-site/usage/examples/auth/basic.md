@@ -32,13 +32,15 @@ takes a `func(user, pass string) (any, error)` instead.
 
 ## Replying with `WWW-Authenticate` on 401
 
-The runtime stashes the realm name in the request context when basic
-auth has been attempted and failed. Recover it from a custom error
-handler to render a proper challenge:
+The runtime adds the challenge to the 401 and 403 responses. You have
+nothing to write.
 
-{{< code file="auth/basic/main.go" lang="go" region="failedBasicAuthChallenge" >}}
+A browser that gets a `Basic` challenge opens its login dialog, also for
+a `fetch` call. If your web page has its own login form, remove the
+header in a custom error handler. Here the page sends
+`X-Requested-With: XMLHttpRequest` with its calls:
 
-`FailedBasicAuth(r)` is the non-context spelling.
+{{< code file="auth/basic/main.go" lang="go" region="removeBasicChallenge" >}}
 
 ## Exercise
 
