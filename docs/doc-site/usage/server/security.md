@@ -151,6 +151,48 @@ value (with its `Bearer ` prefix) and the raw session ID. Tell them
 apart in the callback, or pass a different callback to the cookie
 authenticator.
 
+## `ClientCertAuth` — TLS client certificate
+
+{{< code file="server/security/main.go" lang="go" region="clientCertAuth" >}}
+
+The callback gets the certificate of the client, once verified, and
+returns the principal. `CertSubject` returns the subject, such as
+`CN=billing,O=Acme`. A subject is unique within one authority only, and
+some certificates carry the identity elsewhere, for example in `DNSNames`.
+
+* A request without a certificate returns `(false, nil, nil)`, so other
+  schemes can apply.
+* The certificate must be verified, or the request is rejected with a 401.
+  Either the TLS configuration verifies it (`VerifyClientCertIfGiven` or
+  `RequireAndVerifyClientCert`), or `WithClientCAs` does. Use
+  `WithClientCAs` with `RequestClientCert` to accept different authorities
+  in different schemes.
+* Revocation is not checked: do it in the callback if you need it.
+
+This is a credential, checked on each request. It is not the same as a
+server that requires mutual TLS (`RequireAndVerifyClientCert`), which
+refuses the connection of a client without a certificate. The two are
+independent: you can use either, or both.
+
+### Behind a proxy
+
+When a proxy terminates TLS, the server does not see the certificate of
+the client. The proxy can pass it in the `Client-Cert` header
+([RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)):
+
+{{< code file="server/security/main.go" lang="go" region="clientCertFromProxy" >}}
+
+Any client can send this header, and certificates are public. The function
+must return true only for a request from your proxy, and the proxy must
+remove the header from the requests it receives. Other requests are
+authenticated with the certificate of their connection.
+
+The proxy verifies the certificate. Add `WithClientCAs` to verify it again:
+the `Client-Cert-Chain` header then provides the intermediate certificates.
+
+Many proxies use other headers by default, such as
+`X-Forwarded-Client-Cert`. These are not supported.
+
 ## `BearerAuth` — OAuth2 / Bearer tokens
 
 {{< code file="server/security/main.go" lang="go" region="bearerAuthScopes" >}}
@@ -186,9 +228,11 @@ function into the `*Ctx` form:
 | `CheckUserPass` | `func(ctx, user, password) (P, error)` |
 | `CheckToken` | `func(ctx, token) (P, error)` |
 | `CheckScopedToken` | `func(ctx, token) (P, []string, error)` |
+| `CheckClientCert` | `func(ctx, cert) (P, error)` |
 
 `P` is the type of your principal. Use `any` when you pass the result to
-`BasicAuthCtx`, `APIKeyAuthCtx` or `BearerAuthCtx` yourself.
+`BasicAuthCtx`, `APIKeyAuthCtx`, `BearerAuthCtx` or `ClientCertAuthCtx`
+yourself.
 
 With `CheckScopedToken`, return the scopes granted to the token. The
 helper compares them with the scopes required by the operation, and
@@ -204,6 +248,10 @@ key up in a fixed set, in constant time. It panics when a key is empty,
 most often because an environment variable is not set:
 
 {{< code file="server/security/main.go" lang="go" region="staticKeys" >}}
+
+`StaticSubjects` does the same for `CheckClientCert`, with the subject of
+the certificate. Use it with one certificate authority. If a subject of
+the set is empty, every request with a certificate fails with a 500.
 
 ## `WWW-Authenticate` challenges
 
