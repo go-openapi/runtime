@@ -6,6 +6,7 @@ package credentials
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/go-openapi/testify/v2/assert"
 	"github.com/go-openapi/testify/v2/require"
+
+	"github.com/go-openapi/runtime/client/internal/request"
 )
 
 // fakeClock is a settable clock for WithClock.
@@ -267,5 +270,37 @@ func TestCache_SourcePanics(t *testing.T) {
 		assert.Equal(t, "boom", <-leader)
 		require.ErrorIs(t, <-waiter, errSourcePanicked)
 		assert.EqualT(t, int32(1), calls.Load())
+	})
+}
+
+func TestStatic(t *testing.T) {
+	t.Run("should return the value", func(t *testing.T) {
+		value, err := Static("the-key").Get(t.Context())
+		require.NoError(t, err)
+		assert.EqualT(t, "the-key", value)
+	})
+
+	t.Run("should keep the value after Invalidate", func(t *testing.T) {
+		cache := Static("the-key")
+		cache.Invalidate()
+		value, err := cache.Get(t.Context())
+		require.NoError(t, err)
+		assert.EqualT(t, "the-key", value)
+	})
+
+	t.Run("should fail on an empty value", func(t *testing.T) {
+		_, err := Static("").Get(t.Context())
+		require.ErrorIs(t, err, errEmptyStatic)
+
+		_, err = Static(UserPassword{}).Get(t.Context())
+		require.ErrorIs(t, err, errEmptyStatic)
+
+		_, err = Static(Token{}).Get(t.Context())
+		require.ErrorIs(t, err, errEmptyStatic)
+	})
+
+	t.Run("should fail the request on an empty value", func(t *testing.T) {
+		r := request.New(http.MethodGet, "/", nil)
+		require.ErrorIs(t, request.Authenticate(t.Context(), Bearer(Static("")), r, nil), errEmptyStatic)
 	})
 }
