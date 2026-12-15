@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	_ "github.com/go-openapi/testify/enable/yaml/v2"
+	_ "github.com/go-openapi/testify/enable/go-yaml/v2" // enable YAMLEq in testify
 	"github.com/go-openapi/testify/v2/assert"
 	"github.com/go-openapi/testify/v2/require"
 )
