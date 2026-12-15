@@ -14,7 +14,7 @@ require (
 	github.com/go-openapi/runtime v0.34.0
 	github.com/go-openapi/runtime/server-middleware v0.34.0
 	github.com/go-openapi/strfmt v0.28.0
-	github.com/go-openapi/testify/v2 v2.8.2
+	github.com/go-openapi/testify/v2 v2.9.0
 	github.com/justinas/alice v1.2.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
@@ -26,7 +26,7 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
-	github.com/go-openapi/go-yaml v0.0.5 // indirect
+	github.com/go-openapi/go-yaml v0.0.6 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/spec v1.0.3 // indirect

@@ -3,7 +3,7 @@ module github.com/go-openapi/runtime/client-middleware/opentracing
 require (
 	github.com/go-openapi/runtime v0.34.0
 	github.com/go-openapi/strfmt v0.28.0
-	github.com/go-openapi/testify/v2 v2.8.2
+	github.com/go-openapi/testify/v2 v2.9.0
 	github.com/opentracing/opentracing-go v1.2.0
 )
 
@@ -14,7 +14,7 @@ require (
 	github.com/go-openapi/analysis v1.0.3 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
 	github.com/go-openapi/errors v0.22.9 // indirect
-	github.com/go-openapi/go-yaml v0.0.5 // indirect
+	github.com/go-openapi/go-yaml v0.0.6 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/loads v0.26.0 // indirect
