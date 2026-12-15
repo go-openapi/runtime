@@ -5,7 +5,7 @@ require (
 	github.com/go-openapi/analysis v1.0.4
 	github.com/go-openapi/errors v0.22.9
 	github.com/go-openapi/loads v0.26.1
-	github.com/go-openapi/runtime/server-middleware v0.34.0
+	github.com/go-openapi/runtime/server-middleware v0.34.1
 	github.com/go-openapi/spec v1.0.4
 	github.com/go-openapi/strfmt v0.28.1
 	github.com/go-openapi/swag/conv v0.30.1
