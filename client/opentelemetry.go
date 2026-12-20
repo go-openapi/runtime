@@ -5,6 +5,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -218,12 +219,22 @@ func (t *openTelemetryTransport) SubmitContext(ctx context.Context, op *runtime.
 	})
 
 	submit, err := t.submitWrapped(ctx, op)
-	if err != nil && span != nil {
+	if err != nil && span != nil && !isNotModified(err) {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 	}
 
 	return submit, err
+}
+
+// isNotModified reports whether err is a response with status 304 (Not Modified).
+//
+// Generated clients return a 304 response as an error, whether the spec declares it or not.
+// It is the expected answer to a conditional request, so it does not mark the span as failed.
+func isNotModified(err error) bool {
+	var response interface{ IsCode(code int) bool }
+
+	return errors.As(err, &response) && response.IsCode(http.StatusNotModified)
 }
 
 //nolint:contextcheck // ctx is forwarded verbatim; the legacy Submit branch only stamps it onto op.Context for the wrapped transport.
