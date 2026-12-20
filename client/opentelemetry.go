@@ -91,7 +91,11 @@ func (o optionFunc) apply(c *config) {
 }
 
 // WithTracerProvider specifies a tracer provider to use for creating a tracer.
-// If none is specified, the global provider is used.
+//
+// The provider takes precedence over the provider of the span found in the request context.
+// If none is specified, the provider of that span is used, or the global provider when the context has no span.
+//
+// A nil provider is ignored.
 func WithTracerProvider(provider trace.TracerProvider) OpenTelemetryOpt {
 	return optionFunc(func(c *config) {
 		if provider != nil {
@@ -137,7 +141,6 @@ func defaultTransportFormatter(op *runtime.ClientOperation) string {
 type openTelemetryTransport struct {
 	transport runtime.ClientTransport
 	host      string
-	tracer    trace.Tracer
 	config    *config
 }
 
@@ -147,13 +150,12 @@ func newOpenTelemetryTransport(transport runtime.ClientTransport, host string, o
 		host:      host,
 	}
 
-	const baseOptions = 4
+	const baseOptions = 3
 	defaultOpts := make([]OpenTelemetryOpt, 0, len(opts)+baseOptions)
 	defaultOpts = append(defaultOpts,
 		WithSpanOptions(trace.WithSpanKind(trace.SpanKindClient)),
 		WithSpanNameFormatter(defaultTransportFormatter),
 		WithPropagators(otel.GetTextMapPropagator()),
-		WithTracerProvider(otel.GetTracerProvider()),
 	)
 
 	c := newConfig(append(defaultOpts, opts...)...)
@@ -249,7 +251,7 @@ func (t *openTelemetryTransport) submitWrapped(ctx context.Context, op *runtime.
 }
 
 func (t *openTelemetryTransport) newOpenTelemetrySpan(ctx context.Context, op *runtime.ClientOperation, header http.Header) trace.Span {
-	tracer := t.tracer
+	tracer := t.config.Tracer
 	if tracer == nil {
 		if span := trace.SpanFromContext(ctx); span.SpanContext().IsValid() {
 			tracer = newTracer(span.TracerProvider())

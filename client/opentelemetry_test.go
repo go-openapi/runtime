@@ -179,6 +179,59 @@ func Test_OpenTelemetryRuntime_submitContext_legacyFallback(t *testing.T) {
 	assert.Len(t, exporter.GetSpans(), 1)
 }
 
+func Test_OpenTelemetryRuntime_tracerProvider(t *testing.T) {
+	t.Parallel()
+
+	newProvider := func() (*tracesdk.TracerProvider, *tracetest.InMemoryExporter) {
+		exporter := tracetest.NewInMemoryExporter()
+
+		return tracesdk.NewTracerProvider(tracesdk.WithSyncer(exporter)), exporter
+	}
+
+	submit := func(t *testing.T, ctx context.Context, opts ...OpenTelemetryOpt) {
+		t.Helper()
+
+		mock := &mockContextualRuntime{mockRuntime: mockRuntime{req: runtime.TestClientRequest{Headers: http.Header{}}}}
+		_, err := newOpenTelemetryTransport(mock, "remote_host", opts).SubmitContext(ctx, testOperation(ctx))
+		require.NoError(t, err)
+	}
+
+	t.Run("should use the configured provider without a parent span", func(t *testing.T) {
+		t.Parallel()
+		configured, exporter := newProvider()
+
+		submit(t, t.Context(), WithTracerProvider(configured))
+
+		assert.Len(t, exporter.GetSpans(), 1)
+	})
+
+	t.Run("should prefer the configured provider and keep the parent span", func(t *testing.T) {
+		t.Parallel()
+		configured, exporter := newProvider()
+		other, otherExporter := newProvider()
+		ctx, parent := other.Tracer("go-runtime").Start(t.Context(), "op")
+		defer parent.End()
+
+		submit(t, ctx, WithTracerProvider(configured))
+
+		spans := exporter.GetSpans()
+		require.Len(t, spans, 1)
+		assert.Equal(t, parent.SpanContext().SpanID(), spans[0].Parent.SpanID())
+		assert.Empty(t, otherExporter.GetSpans())
+	})
+
+	t.Run("should use the provider of the parent span by default", func(t *testing.T) {
+		t.Parallel()
+		provider, exporter := newProvider()
+		ctx, parent := provider.Tracer("go-runtime").Start(t.Context(), "op")
+		defer parent.End()
+
+		submit(t, ctx, WithTracerProvider(nil))
+
+		assert.Len(t, exporter.GetSpans(), 1)
+	})
+}
+
 // notModifiedError mimics the response type generated for a 304 declared in the spec.
 type notModifiedError struct{}
 

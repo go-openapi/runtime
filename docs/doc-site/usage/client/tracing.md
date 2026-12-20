@@ -40,7 +40,7 @@ beneath it.
 
 | Option                         | What it sets                                                                                       | Default                                          |
 |--------------------------------|----------------------------------------------------------------------------------------------------|--------------------------------------------------|
-| `WithTracerProvider(provider)` | The `trace.TracerProvider` to acquire a tracer from.                                               | the global provider (`otel.GetTracerProvider`)   |
+| `WithTracerProvider(provider)` | The `trace.TracerProvider` to acquire a tracer from.                                               | the provider of the active span, else the global provider (`otel.GetTracerProvider`) |
 | `WithPropagators(ps)`          | The `propagation.TextMapPropagator` used to inject context into outbound headers.                  | the global propagator (`otel.GetTextMapPropagator`) |
 | `WithSpanOptions(opts…)`       | Extra `trace.SpanStartOption`s applied to every new span (kind, attributes, etc.).                 | none                                             |
 | `WithSpanNameFormatter(fn)`    | Function that derives the span name from the `*runtime.ClientOperation`.                          | `op.ID` if non-empty, otherwise `"{method}_{pathPattern}"` |
