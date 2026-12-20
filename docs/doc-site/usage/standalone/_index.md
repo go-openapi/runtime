@@ -30,4 +30,4 @@ The module has zero transitive dependencies on `go-openapi/spec`,
 `go-openapi/loads`, `go-openapi/validate`, or even on the rest of
 `go-openapi/runtime`. Standard library only.
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}

@@ -18,4 +18,4 @@ pipeline.
 
 The pages below cover specific compositions worth pinning down.
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}

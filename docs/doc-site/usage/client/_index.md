@@ -24,4 +24,4 @@ What the four pages below cover:
 | [Tracing](./tracing/)                       | OpenTelemetry support and the legacy OpenTracing compat module              |
 | [Building & submitting requests](./requests/) | `ClientOperation`, `Submit` vs `SubmitContext`, the v0.30 context-only pivot |
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}

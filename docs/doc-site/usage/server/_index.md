@@ -13,4 +13,4 @@ handler. Requests flow through a chain of stages — by default
 equivalent chain explicitly per operation; either way the runtime does
 not enforce a single fixed pipeline.
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}
