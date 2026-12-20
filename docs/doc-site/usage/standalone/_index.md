@@ -24,6 +24,7 @@ go get github.com/go-openapi/runtime/server-middleware
 | [`mediatype`](https://pkg.go.dev/github.com/go-openapi/runtime/server-middleware/mediatype)            | Parsed RFC 7231 media-type values, `Set` lists and asymmetric matching — the building block both `negotiate` and the runtime's own server pipeline use.                 |
 | [`negotiate`](https://pkg.go.dev/github.com/go-openapi/runtime/server-middleware/negotiate)            | Server-side selection from `Accept` via `ContentType`. Honours MIME parameters by default; opt out with `WithIgnoreParameters`.                                         |
 | [`negotiate/header`](https://pkg.go.dev/github.com/go-openapi/runtime/server-middleware/negotiate/header) | Low-level RFC 7231 header parsing primitives reused by `negotiate`. Use it directly if you need raw `Accept`/`Accept-Encoding` parsing without the typed media-type layer. |
+| [`etag`](https://pkg.go.dev/github.com/go-openapi/runtime/server-middleware/etag) | Compares entity tags for `If-None-Match` ([RFC 9110 §13.1.2](https://www.rfc-editor.org/rfc/rfc9110#section-13.1.2)), so a handler can answer `304 Not Modified`. Stdlib-only. |
 | [`docui`](https://pkg.go.dev/github.com/go-openapi/runtime/server-middleware/docui)                    | Stdlib-only handlers that serve Swagger UI, RapiDoc or Redoc, plus the spec document itself. Mountable on any `net/http` mux.                                           |
 
 The module has zero transitive dependencies on `go-openapi/spec`,
