@@ -232,11 +232,11 @@ func Test_OpenTelemetryRuntime_tracerProvider(t *testing.T) {
 	})
 }
 
-// notModifiedError mimics the response type generated for a 304 declared in the spec.
-type notModifiedError struct{}
+// declaredNotModifiedError mimics the response type generated for a 304 declared in the spec.
+type declaredNotModifiedError struct{}
 
-func (notModifiedError) Error() string        { return "not modified" }
-func (notModifiedError) IsCode(code int) bool { return code == http.StatusNotModified }
+func (declaredNotModifiedError) Error() string        { return "not modified" }
+func (declaredNotModifiedError) IsCode(code int) bool { return code == http.StatusNotModified }
 
 func Test_OpenTelemetryRuntime_notModified(t *testing.T) {
 	t.Parallel()
@@ -247,8 +247,8 @@ func Test_OpenTelemetryRuntime_notModified(t *testing.T) {
 		err       error
 		wantError bool
 	}{
-		{name: "declared 304", status: http.StatusNotModified, err: &notModifiedError{}},
-		{name: "wrapped 304", status: http.StatusNotModified, err: fmt.Errorf("wrapped: %w", &notModifiedError{})},
+		{name: "declared 304", status: http.StatusNotModified, err: &declaredNotModifiedError{}},
+		{name: "wrapped 304", status: http.StatusNotModified, err: fmt.Errorf("wrapped: %w", &declaredNotModifiedError{})},
 		{name: "undeclared 304", status: http.StatusNotModified, err: runtime.NewAPIError("op", nil, http.StatusNotModified)},
 		{name: "invalid 304", status: http.StatusNotModified, err: errors.New("invalid header"), wantError: true},
 		{name: "undeclared 302", status: http.StatusFound, err: runtime.NewAPIError("op", nil, http.StatusFound), wantError: true},
