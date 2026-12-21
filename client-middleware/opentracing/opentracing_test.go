@@ -6,7 +6,12 @@ package opentracing
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-openapi/runtime"
@@ -133,4 +138,65 @@ func Test_injectSpanContext(t *testing.T) {
 
 	// values are random - just check that something was injected
 	assert.Len(t, header, 3)
+}
+
+// notModifiedError mimics the response type generated for a 304 declared in the spec.
+type notModifiedError struct{}
+
+func (notModifiedError) Error() string        { return "not modified" }
+func (notModifiedError) IsCode(code int) bool { return code == http.StatusNotModified }
+
+func Test_TracingRuntime_notModified(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		status    int
+		err       error
+		wantError bool
+	}{
+		{name: "declared 304", status: http.StatusNotModified, err: &notModifiedError{}},
+		{name: "wrapped 304", status: http.StatusNotModified, err: fmt.Errorf("wrapped: %w", &notModifiedError{})},
+		{name: "undeclared 304", status: http.StatusNotModified, err: runtime.NewAPIError("op", nil, http.StatusNotModified)},
+		{name: "invalid 304", status: http.StatusNotModified, err: errors.New("invalid header"), wantError: true},
+		{name: "undeclared 302", status: http.StatusFound, err: runtime.NewAPIError("op", nil, http.StatusFound), wantError: true},
+		{name: "404", status: http.StatusNotFound, err: runtime.NewAPIError("op", nil, http.StatusNotFound), wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+			}))
+			defer server.Close()
+
+			tracer := mocktracer.New()
+			_, ctx := opentracing.StartSpanFromContextWithTracer(t.Context(), tracer, "op")
+
+			operation := testOperation(ctx)
+			operation.Schemes = []string{"http"}
+			operation.AuthInfo = nil
+			operation.Reader = runtime.ClientResponseReaderFunc(func(runtime.ClientResponse, runtime.Consumer) (any, error) {
+				return nil, tc.err
+			})
+
+			rt := client.New(strings.TrimPrefix(server.URL, "http://"), "/", []string{"http"})
+			_, err := WithOpenTracing(rt).Submit(operation)
+			require.ErrorIs(t, err, tc.err)
+
+			spans := tracer.FinishedSpans()
+			require.Len(t, spans, 1)
+			assert.Equal(t, uint16(tc.status), spans[0].Tag("http.status_code")) //nolint:gosec // HTTP status codes fit in uint16
+
+			if tc.wantError {
+				assert.Equal(t, true, spans[0].Tag("error"))
+				assert.Len(t, spans[0].Logs(), 1)
+
+				return
+			}
+
+			assert.Nil(t, spans[0].Tag("error"))
+			assert.Empty(t, spans[0].Logs())
+		})
+	}
 }

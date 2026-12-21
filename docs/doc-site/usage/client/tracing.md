@@ -28,19 +28,22 @@ For untyped use, call `traced.SubmitContext(ctx, op)` directly.
 `traced.Submit(op)` reads the context from `op.Context` only, and does
 not fall back to `rt.Context`.
 
-### A span only appears when one is already active
+### Parent span
 
-If the operation's context does not contain an active span, the
-transport does **not** start a root span. This is intentional —
-telemetry boundaries belong to the application, not to the transport
-library. Wrap your call site in a span and the client span attaches
-beneath it.
+If the request context contains an active span, the client span becomes
+its child. Otherwise, the transport starts a root span.
+
+To group the client spans of a unit of work under one trace, start a span
+in your application and pass its context to the call.
+
+The OpenTracing add-on below behaves differently: it creates no span when
+`op.Context` is nil or contains no active span.
 
 ## Options — `OpenTelemetryOpt`
 
 | Option                         | What it sets                                                                                       | Default                                          |
 |--------------------------------|----------------------------------------------------------------------------------------------------|--------------------------------------------------|
-| `WithTracerProvider(provider)` | The `trace.TracerProvider` to acquire a tracer from.                                               | the global provider (`otel.GetTracerProvider`)   |
+| `WithTracerProvider(provider)` | The `trace.TracerProvider` to acquire a tracer from.                                               | the provider of the active span, else the global provider (`otel.GetTracerProvider`) |
 | `WithPropagators(ps)`          | The `propagation.TextMapPropagator` used to inject context into outbound headers.                  | the global propagator (`otel.GetTextMapPropagator`) |
 | `WithSpanOptions(opts…)`       | Extra `trace.SpanStartOption`s applied to every new span (kind, attributes, etc.).                 | none                                             |
 | `WithSpanNameFormatter(fn)`    | Function that derives the span name from the `*runtime.ClientOperation`.                          | `op.ID` if non-empty, otherwise `"{method}_{pathPattern}"` |

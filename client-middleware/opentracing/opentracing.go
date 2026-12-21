@@ -4,6 +4,7 @@
 package opentracing
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -63,11 +64,21 @@ func (t *tracingTransport) Submit(op *runtime.ClientOperation) (any, error) {
 	})
 
 	submit, err := t.transport.Submit(op)
-	if err != nil && span != nil {
+	if err != nil && span != nil && !isNotModified(err) {
 		ext.Error.Set(span, true)
 		span.LogFields(log.Error(err))
 	}
 	return submit, err
+}
+
+// isNotModified reports whether err is a response with status 304 (Not Modified).
+//
+// Generated clients return a 304 response as an error, whether the spec declares it or not.
+// It is the expected answer to a conditional request, so it does not mark the span as failed.
+func isNotModified(err error) bool {
+	var response interface{ IsCode(code int) bool }
+
+	return errors.As(err, &response) && response.IsCode(http.StatusNotModified)
 }
 
 func createClientSpan(op *runtime.ClientOperation, header http.Header, host string,

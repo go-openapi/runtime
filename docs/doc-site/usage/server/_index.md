@@ -13,4 +13,6 @@ handler. Requests flow through a chain of stages — by default
 equivalent chain explicitly per operation; either way the runtime does
 not enforce a single fixed pipeline.
 
+To answer `304 Not Modified` from a handler, see [ETag revalidation](../client/revalidation/#server).
+
 {{< pages display="cards" description="true" >}}

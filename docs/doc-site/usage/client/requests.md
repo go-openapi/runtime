@@ -166,6 +166,8 @@ Your function then sees the raw response, and must return a full
 `runtime.ClientResponse` implementation (`Code`, `Message`, `GetHeader`,
 `GetHeaders`, `Body`).
 
+The same technique makes a request conditional: see [ETag revalidation](../revalidation/).
+
 ## Migration from the legacy form
 
 If your codebase calls `Submit` and stashes contexts on `op.Context`
