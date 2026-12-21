@@ -15,7 +15,7 @@ A minimal client looks like this:
 
 {{< code file="client/intro/main.go" lang="go" region="minimalClient" >}}
 
-What the four pages below cover:
+What the five pages below cover:
 
 | Page                                        | About                                                                       |
 |---------------------------------------------|-----------------------------------------------------------------------------|
@@ -23,5 +23,6 @@ What the four pages below cover:
 | [Authentication](./auth/)                   | `ClientAuthInfoWriter` and the built-in helpers (Basic, API key, Bearer)    |
 | [Tracing](./tracing/)                       | OpenTelemetry support and the legacy OpenTracing compat module              |
 | [Building & submitting requests](./requests/) | `ClientOperation`, `Submit` vs `SubmitContext`, the v0.30 context-only pivot |
+| [ETag revalidation](./revalidation/)        | Conditional `GET` with `If-None-Match`, `WithRevalidation`, `ErrNotModified` |
 
 {{< pages display="cards" description="true" >}}

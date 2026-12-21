@@ -25,6 +25,12 @@ the canonical specification rather than secondary sources.
   falls back to the `application/json` codec
   ([RFC 6838 §4.2.8][rfc6838-suffix],
   [IANA structured-syntax-suffix registry][iana-suffix]).
+* **Conditional requests** with `If-None-Match` / `ETag` / `304 Not Modified`
+  ([RFC 9110 §13][rfc9110-cond]): entity-tag comparison
+  ([§8.8.3][rfc9110-etag]) for handlers, and conditional `GET` on the client,
+  with `If-None-Match` ([§13.1.2][rfc9110-inm]) and `If-Modified-Since`
+  ([§13.1.3][rfc9110-ims]). The application computes entity tags and stores
+  responses. See [ETag revalidation](../client/revalidation/).
 * **Routing** against an analyzed OpenAPI specification.
 * **Predefined codecs**:
   | Format        | Reference                                                    |
@@ -112,8 +118,9 @@ are out of scope — they belong in the callback.
   headers and language-tag parsing.
 * **Compression** — `Accept-Encoding` / `Content-Encoding` negotiation
   and the content-coding registry (gzip, Brotli, zstd).
-* **HTTP caching** — `Cache-Control` / `ETag` / `Last-Modified` /
-  validators.
+* **HTTP caching** ([RFC 9111][rfc9111]) — storing responses, `Cache-Control`,
+  `Expires`, `Vary`. A caching `http.RoundTripper` can be set as the client transport.
+* **`If-Match` / `If-Unmodified-Since`** — preconditions on writes, `412 Precondition Failed`.
 
 ## Normative references
 
@@ -129,8 +136,8 @@ OpenAPI v3.x is not supported yet.
 
 ### HTTP core
 
-* [RFC 9110][rfc9110] — HTTP Semantics (supersedes RFC 7230-7235).
-* [RFC 9111][rfc9111] — HTTP Caching.
+* [RFC 9110][rfc9110] — HTTP Semantics (supersedes RFC 7230-7235),
+  including conditional requests ([§13][rfc9110-cond]).
 * [RFC 9112][rfc9112] — HTTP/1.1.
 * [RFC 9113][rfc9113] — HTTP/2.
 * [RFC 8446][rfc8446] — TLS 1.3 · [RFC 5246][rfc5246] — TLS 1.2.
@@ -204,6 +211,10 @@ reference list to revive when first-class support lands.
 [rfc9110-via]:     https://www.rfc-editor.org/rfc/rfc9110#section-7.6.4
 [rfc9110-lang]:    https://www.rfc-editor.org/rfc/rfc9110#section-8.5
 [rfc9110-enc]:     https://www.rfc-editor.org/rfc/rfc9110#section-8.4
+[rfc9110-etag]:    https://www.rfc-editor.org/rfc/rfc9110#section-8.8.3
+[rfc9110-cond]:    https://www.rfc-editor.org/rfc/rfc9110#section-13
+[rfc9110-inm]:     https://www.rfc-editor.org/rfc/rfc9110#section-13.1.2
+[rfc9110-ims]:     https://www.rfc-editor.org/rfc/rfc9110#section-13.1.3
 [rfc9111]:         https://www.rfc-editor.org/rfc/rfc9111
 [rfc9112]:         https://www.rfc-editor.org/rfc/rfc9112
 [rfc9113]:         https://www.rfc-editor.org/rfc/rfc9113
