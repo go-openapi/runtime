@@ -95,7 +95,7 @@ the per-repo notes in [project/](./project/).
 
 ---
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}
 
 [go-swagger]: https://github.com/go-swagger/go-swagger
 [contributing-doc-site]: https://go-openapi.github.io/doc-site/contributing/contributing/index.html

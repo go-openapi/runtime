@@ -18,4 +18,4 @@ sibling repo has end-to-end programs you can clone and run.
 
 ## Subsections
 
-{{< children type="card" description="true" depth=1 >}}
+{{< pages display="cards" description="true" >}}

@@ -1,3 +1,4 @@
 public
 *.lock
 runtime.yaml
+*.zip

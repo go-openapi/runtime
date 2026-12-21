@@ -65,4 +65,4 @@ flowchart TD
 Read on for what each interface does, the built-in content-type codecs and
 the validation hooks.
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}

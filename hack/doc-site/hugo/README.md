@@ -38,7 +38,8 @@ The script:
 2. Renders `runtime.yaml` from `runtime.yaml.template`
 3. Starts `hugo server` on <http://localhost:1313/runtime/> with live reload
 
-Requires `hugo` (extended, ≥ v0.150) and `git` on `PATH`.
+Requires `hugo` and `git` on `PATH`, and the Relearn theme in `themes/hugo-relearn`.
+Use the versions pinned in `.github/workflows/update-doc.yml`: Hugo v0.172.3 and Relearn 9.6.0.
 
 ## Configuration
 

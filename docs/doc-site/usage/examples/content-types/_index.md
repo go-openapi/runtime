@@ -14,4 +14,4 @@ bodies, per-payload Content-Type overrides — is a few lines of glue.
 
 The pages below each tackle one such glue case.
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}

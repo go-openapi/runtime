@@ -29,4 +29,4 @@ For the conceptual model (interfaces, lifecycle, where each stage
 fires), see [server / security](../../server/security/) and
 [core / interfaces](../../core/interfaces/).
 
-{{< children type="card" description="true" >}}
+{{< pages display="cards" description="true" >}}

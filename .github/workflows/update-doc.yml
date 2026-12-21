@@ -55,12 +55,15 @@ jobs:
       -
         name: Initialize theme
         env:
-          RELEARN_VERSION: 9.0.3
+          RELEARN_VERSION: 9.6.0
+          RELEARN_SUM: "90698d30dc3f52fc874c44b82064b9603be03fcebf3a32d0bdb557173f5d47a9"
         run: |
           cd hack/doc-site/hugo
 
           # Clone theme
           curl -sL -o relearn.tgz https://github.com/McShelby/hugo-theme-relearn/archive/refs/tags/"${RELEARN_VERSION}".tar.gz
+          # verify that the downloaded asset is the expected one
+          echo "${RELEARN_SUM} relearn.tgz" | sha256sum -c -
           tar xf relearn.tgz
           rm -rf themes/hugo-relearn
           mv "hugo-theme-relearn-${RELEARN_VERSION}" hugo-relearn
@@ -94,21 +97,23 @@ jobs:
             | sed "s|{{ BUILD_TIME }}|${BUILD_TIME}|g" \
             > runtime.yaml
       -
-        name: Build site with Hugo
-        uses: crazy-max/ghaction-hugo@d629f74d3e4a9da53050610da35a59863ab9b26c # v3.3.0
+        name: Install Hugo
+        uses: peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf # v3.3.0
         with:
-          version: v0.153.3  # <- pin the HUGO version, as they often break things
-          extended: true
-          args: >
-            --config hugo.yaml,runtime.yaml
-            --buildDrafts
-            --cleanDestinationDir
-            --minify
-            --printPathWarnings
-            --ignoreCache
-            --noBuildLock
+          hugo-version: '0.172.3'  # <- pin the HUGO version, as they often break things
+      -
+        name: Build doc site with Hugo
+        working-directory: ./hack/doc-site/hugo
+        run: |
+          hugo \
+            --config hugo.yaml,runtime.yaml \
+            --buildDrafts \
+            --cleanDestinationDir \
+            --minify \
+            --printPathWarnings \
+            --ignoreCache \
+            --noBuildLock \
             --logLevel info
-            --source ${{ github.workspace }}/hack/doc-site/hugo
       -
         name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

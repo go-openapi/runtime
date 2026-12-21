@@ -1,7 +1,7 @@
 baseURL: https://go-openapi.github.io/runtime/
 title: go-openapi runtime
 theme: hugo-relearn
-languageCode: en-us
+locale: en-us
 
 # Enable features
 enableEmoji: true
@@ -77,7 +77,8 @@ module:
 # Relearn theme parameters
 params:
   editURL: 'https://github.com/go-openapi/runtime/edit/master/'
-  externalLinkTarget: _blank
+  link:
+    externalTarget: _blank
 
   # Repository info
   sourceRepository: 'https://github.com/go-openapi/runtime'
