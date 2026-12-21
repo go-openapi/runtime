@@ -50,7 +50,11 @@ type Revalidators struct {
 // The submission returns [ErrNotModified], and does not decode any body, in two cases:
 //
 //   - the server answers 304 (Not Modified) to a request that carried a validator;
-//   - the server answers 200 with an ETag that matches v.ETag, with the weak comparison of RFC 9110.
+//   - the server answers 200 with an ETag that matches v.ETag, with the weak comparison of RFC 9110,
+//     or that is identical to v.ETag.
+//
+// The second case serves servers that ignore If-None-Match.
+// Exact equality also covers servers that send ETag values without the quotes required by RFC 9110.
 //
 // In both cases, the non-empty validators of the response replace those in v.
 //
@@ -94,7 +98,7 @@ func WithRevalidation(v *Revalidators) func(*runtime.ClientOperation) {
 
 				return nil, ErrNotModified
 
-			case code == http.StatusOK && sent.ETag != "" && etag.Match(sent.ETag, resp.GetHeader(headerETag)):
+			case code == http.StatusOK && sent.ETag != "" && sameETag(sent.ETag, resp.GetHeader(headerETag)):
 				v.update(resp)
 
 				return nil, ErrNotModified
@@ -133,6 +137,13 @@ func (v Revalidators) writeTo(req runtime.ClientRequest) error {
 	}
 
 	return nil
+}
+
+// sameETag reports whether the received ETag matches the sent one.
+//
+// It accepts an exact copy of a malformed tag, which [etag.Match] rejects.
+func sameETag(sent, received string) bool {
+	return received == sent || etag.Match(sent, received)
 }
 
 // update copies the non-empty validators of resp into v.

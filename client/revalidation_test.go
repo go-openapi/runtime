@@ -177,25 +177,6 @@ func TestWithRevalidation(t *testing.T) {
 		assert.Equal(t, Revalidators{}, v)
 	})
 
-	t.Run("should not decode a 200 with the ETag that was sent", func(t *testing.T) {
-		t.Parallel()
-
-		for _, received := range []string{testTag, `W/"v1"`} {
-			server := &revalidationServer{
-				status: http.StatusOK,
-				header: jsonHeader(headerETag, received),
-				body:   `not json`,
-			}
-			v := Revalidators{ETag: testTag, LastModified: testDate}
-
-			_, reads, err := submitRevalidation(t, server, &v)
-			require.ErrorIs(t, err, ErrNotModified)
-
-			assert.EqualT(t, 0, reads)
-			assert.Equal(t, Revalidators{ETag: received, LastModified: testDate}, v)
-		}
-	})
-
 	t.Run("should decode a 200 with a new ETag and replace the validators", func(t *testing.T) {
 		t.Parallel()
 		server := &revalidationServer{
@@ -345,6 +326,64 @@ func TestWithRevalidation(t *testing.T) {
 		require.ErrorContains(t, err, "no consumer")
 
 		assert.EqualT(t, 0, reads)
+	})
+}
+
+func TestWithRevalidation_sameETag(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should not decode a 200 with the ETag that was sent", func(t *testing.T) {
+		t.Parallel()
+
+		for _, received := range []string{testTag, `W/"v1"`} {
+			server := &revalidationServer{
+				status: http.StatusOK,
+				header: jsonHeader(headerETag, received),
+				body:   `not json`,
+			}
+			v := Revalidators{ETag: testTag, LastModified: testDate}
+
+			_, reads, err := submitRevalidation(t, server, &v)
+			require.ErrorIs(t, err, ErrNotModified)
+
+			assert.EqualT(t, 0, reads)
+			assert.Equal(t, Revalidators{ETag: received, LastModified: testDate}, v)
+		}
+	})
+
+	t.Run("should not decode a 200 with the same unquoted ETag", func(t *testing.T) {
+		t.Parallel()
+		server := &revalidationServer{
+			status: http.StatusOK,
+			header: jsonHeader(headerETag, "v1"),
+			body:   `not json`,
+		}
+		v := Revalidators{ETag: "v1"}
+
+		_, reads, err := submitRevalidation(t, server, &v)
+		require.ErrorIs(t, err, ErrNotModified)
+
+		assert.EqualT(t, 0, reads)
+		assert.EqualT(t, "v1", server.request.Get(headerIfNoneMatch))
+	})
+
+	t.Run("should decode a 200 with a different unquoted ETag", func(t *testing.T) {
+		t.Parallel()
+
+		for _, received := range []string{"v2", "W/v1", `"v1"`} {
+			server := &revalidationServer{
+				status: http.StatusOK,
+				header: jsonHeader(headerETag, received),
+				body:   `["b"]`,
+			}
+			v := Revalidators{ETag: "v1"}
+
+			_, reads, err := submitRevalidation(t, server, &v)
+			require.NoError(t, err)
+
+			assert.EqualT(t, 1, reads)
+			assert.EqualT(t, received, v.ETag)
+		}
 	})
 }
 
