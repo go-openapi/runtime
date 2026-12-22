@@ -311,7 +311,7 @@ func TestRequestBindingForValid(t *testing.T) {
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, urlStr, bytes.NewBufferString(`{"name":"toby","age":32}`))
 		require.NoError(t, err)
 		req.Header.Set("Content-Type", "application/json;charset=utf-8")
-		req.Header.Set("X-Request-Id", "1325959595")
+		req.Header.Set("X-Request-ID", "1325959595")
 
 		data := jsonRequestParams{}
 		err = binder.Bind(req, RouteParams([]RouteParam{{paramKeyID, "1"}}), runtime.JSONConsumer(), &data)
@@ -334,7 +334,7 @@ func TestRequestBindingForValid(t *testing.T) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, urlStr, bytes.NewBufferString(`{"name":"toby","age":32}`))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json;charset=utf-8")
-	req.Header.Set("X-Request-Id", "1325959595")
+	req.Header.Set("X-Request-ID", "1325959595")
 
 	data2 := jsonRequestPtr{}
 	err = binder.Bind(req, []RouteParam{{paramKeyID, "1"}}, runtime.JSONConsumer(), &data2)
@@ -353,7 +353,7 @@ func TestRequestBindingForValid(t *testing.T) {
 	req, err = http.NewRequestWithContext(context.Background(), http.MethodPost, urlStr, bytes.NewBufferString(`[{"name":"toby","age":32}]`))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json;charset=utf-8")
-	req.Header.Set("X-Request-Id", "1325959595")
+	req.Header.Set("X-Request-ID", "1325959595")
 	op2 := parametersForJSONRequestSliceParams("")
 	binder = NewUntypedRequestBinder(op2, new(spec.Swagger), strfmt.Default)
 	data3 := jsonRequestSlice{}

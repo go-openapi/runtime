@@ -131,31 +131,7 @@ func (p *untypedParamBinder) bindFormData(request *http.Request, _ RouteParams, 
 	}
 
 	if p.parameter.Type == "file" {
-		// runtime.FormFile handles both multipart/form-data and
-		// application/x-www-form-urlencoded (OpenAPI 2.0 permits
-		// either consumes for `type: file`), and surfaces a
-		// missing field as http.ErrMissingFile under both.
-		file, header, ffErr := runtime.FormFile(request, p.parameter.Name)
-		if ffErr != nil {
-			if stderrors.Is(ffErr, http.ErrMissingFile) {
-				if p.parameter.Required {
-					return errors.NewParseError(p.Name, p.parameter.In, "", http.ErrMissingFile)
-				}
-				return nil
-			}
-			return errors.NewParseError(p.Name, p.parameter.In, "", ffErr)
-		}
-
-		// Mirror the FileHeader.Filename length cap that BindForm
-		// applies to typed (codegen) paths through BindFormFile, so
-		// untyped formData bindings get the same protection.
-		if err := runtime.ValidateFilenameLength(p.Name, p.parameter.In, header.Filename,
-			runtime.DefaultMaxUploadFilenameLength); err != nil {
-			return err
-		}
-
-		target.Set(reflect.ValueOf(runtime.File{Data: file, Header: header}))
-		return nil
+		return p.bindFile(request, target)
 	}
 
 	if request.MultipartForm != nil {
@@ -176,6 +152,35 @@ func (p *untypedParamBinder) bindFormData(request *http.Request, _ RouteParams, 
 		return nil
 	}
 	return p.bindValue(data, hasKey, target)
+}
+
+// bindFile binds a formData parameter of type file. The form must be parsed already.
+func (p *untypedParamBinder) bindFile(request *http.Request, target reflect.Value) error {
+	// runtime.FormFile handles both multipart/form-data and
+	// application/x-www-form-urlencoded (OpenAPI 2.0 permits
+	// either consumes for `type: file`), and surfaces a
+	// missing field as http.ErrMissingFile under both.
+	file, header, ffErr := runtime.FormFile(request, p.parameter.Name)
+	if ffErr != nil {
+		if stderrors.Is(ffErr, http.ErrMissingFile) {
+			if p.parameter.Required {
+				return errors.NewParseError(p.Name, p.parameter.In, "", http.ErrMissingFile)
+			}
+			return nil
+		}
+		return errors.NewParseError(p.Name, p.parameter.In, "", ffErr)
+	}
+
+	// Mirror the FileHeader.Filename length cap that BindForm
+	// applies to typed (codegen) paths through BindFormFile, so
+	// untyped formData bindings get the same protection.
+	if err := runtime.ValidateFilenameLength(p.Name, p.parameter.In, header.Filename,
+		runtime.DefaultMaxUploadFilenameLength); err != nil {
+		return err
+	}
+
+	target.Set(reflect.ValueOf(runtime.File{Data: file, Header: header}))
+	return nil
 }
 
 func (p *untypedParamBinder) bindBody(request *http.Request, _ RouteParams, consumer runtime.Consumer, target reflect.Value) error {

@@ -398,7 +398,7 @@ func (d *defaultRouter) Lookup(method, path string) (*MatchedRoute, bool) {
 		const enclosureSize = 2
 		if xpos := strings.Index(entry.PathPattern, fmt.Sprintf("{%s}", p.Name)) + len(p.Name) + enclosureSize; xpos < len(entry.PathPattern) && entry.PathPattern[xpos] != '/' {
 			// extract fragment parameters
-			ep := strings.Split(entry.PathPattern[xpos:], "/")[0]
+			ep, _, _ := strings.Cut(entry.PathPattern[xpos:], "/")
 			pnames, pvalues := decodeCompositParams(p.Name, v, ep, nil, nil)
 			for i, pname := range pnames {
 				params = append(params, RouteParam{Name: pname, Value: pvalues[i]})

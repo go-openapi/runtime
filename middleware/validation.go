@@ -80,8 +80,7 @@ func (v *validation) parameters() {
 	}
 
 	for _, e := range result.Errors {
-		var validationErr *errors.Validation
-		if stderrors.As(e, &validationErr) {
+		if validationErr, ok := stderrors.AsType[*errors.Validation](e); ok {
 			v.result = append(v.result, validationErr)
 		}
 	}

@@ -195,7 +195,7 @@ func TestUntypedBindingTypesForValid(t *testing.T) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, uri.String()+"?"+qs.Encode(), bytes.NewBufferString(`{"name":"toby","age":32}`))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", jsonMime)
-	req.Header.Set("X-Request-Id", "19394858")
+	req.Header.Set("X-Request-ID", "19394858")
 
 	data := make(map[string]any)
 	err = binder.Bind(req, RouteParams([]RouteParam{{paramKeyID, "7575"}}), runtime.JSONConsumer(), &data)

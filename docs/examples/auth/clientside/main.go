@@ -51,7 +51,7 @@ func main() {
 
 func builtinWriters() {
 	// snippet:builtinWriters
-	rt := client.New("api.example.com", "/v1", []string{"https"}) //nolint:goconst // doc example
+	rt := client.New("api.example.com", "/v1", []string{"https"})
 
 	// One of:
 	rt.DefaultAuthentication = client.BasicAuth("alice", "s3cret")

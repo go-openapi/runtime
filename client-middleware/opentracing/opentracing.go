@@ -55,7 +55,7 @@ func (t *tracingTransport) Submit(op *runtime.ClientOperation) (any, error) {
 	op.Reader = runtime.ClientResponseReaderFunc(func(response runtime.ClientResponse, consumer runtime.Consumer) (any, error) {
 		if span != nil {
 			code := response.Code()
-			ext.HTTPStatusCode.Set(span, uint16(code)) //nolint:gosec // safe to convert regular HTTP codes, no adverse impact other than a garbled trace when converting a code larger than 65535
+			ext.HTTPStatusCode.Set(span, uint16(code)) //nolint:gosec // HTTP codes fit in uint16. A larger code only garbles the trace
 			if code >= http.StatusBadRequest {
 				ext.Error.Set(span, true)
 			}

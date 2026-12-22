@@ -26,7 +26,7 @@ import (
 var (
 	host    = "api.example.com"
 	base    = "/v1"
-	schemes = []string{"https"} //nolint:goconst // doc example: kept literal for snippet readability
+	schemes = []string{"https"}
 )
 
 // use silences "declared and not used" diagnostics for snippet-local

@@ -665,8 +665,7 @@ func (c *Context) authorizeImpl(request *http.Request, route *MatchedRoute) (any
 
 	if route.Authorizer != nil {
 		if err := route.Authorizer.Authorize(request, usr); err != nil {
-			var apiError errors.Error
-			if stderrors.As(err, &apiError) {
+			if _, ok := stderrors.AsType[errors.Error](err); ok {
 				return nil, nil, err
 			}
 
