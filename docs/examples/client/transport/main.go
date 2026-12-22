@@ -10,12 +10,15 @@
 package main
 
 import (
+	"context"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/runtime/client"
+	"github.com/go-openapi/strfmt"
 )
 
 // --- Stubs (excluded from rendered snippets) ------------------------
@@ -41,6 +44,7 @@ func main() {
 	timeoutClient()
 	proxyExplicit()
 	enableConnectionReuse()
+	inProcess()
 }
 
 // --- Snippets -------------------------------------------------------
@@ -104,4 +108,34 @@ func enableConnectionReuse() {
 	// endsnippet:enableConnectionReuse
 
 	use(rt)
+}
+
+func inProcess() {
+	// snippet:inProcess
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", runtime.JSONMime)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	rt := client.New("localhost", "/v1", []string{"http"})
+	rt.Transport = client.InProcessTransport(handler)
+	// endsnippet:inProcess
+
+	res, err := rt.SubmitContext(context.Background(), &runtime.ClientOperation{
+		ID:          "health",
+		Method:      http.MethodGet,
+		PathPattern: "/health",
+		Params: runtime.ClientRequestWriterFunc(func(runtime.ClientRequest, strfmt.Registry) error {
+			return nil
+		}),
+		Reader: runtime.ClientResponseReaderFunc(func(r runtime.ClientResponse, _ runtime.Consumer) (any, error) {
+			return io.ReadAll(r.Body())
+		}),
+	})
+	if err != nil {
+		log.Printf("in-process call: %v", err)
+
+		return
+	}
+	log.Printf("in-process call: %s", res)
 }
