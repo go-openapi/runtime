@@ -54,7 +54,7 @@ type principal struct {
 
 // roleACL: which roles may call which "method path".
 var roleACL = map[string]map[string]bool{
-	"GET /pets":         {"reader": true, "admin": true}, //nolint:goconst // doc example
+	"GET /pets":         {"reader": true, "admin": true},
 	"POST /pets":        {"writer": true, "admin": true},
 	"DELETE /pets/{id}": {"admin": true},
 }

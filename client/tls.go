@@ -139,7 +139,7 @@ func TLSClientAuth(opts TLSClientOptions) (*tls.Config, error) {
 		cfg.Certificates = []tls.Certificate{cert}
 	}
 
-	cfg.InsecureSkipVerify = opts.InsecureSkipVerify
+	cfg.InsecureSkipVerify = opts.InsecureSkipVerify //nolint:gosec // the caller opts in explicitly, the default is false
 
 	cfg.VerifyPeerCertificate = opts.VerifyPeerCertificate
 	cfg.VerifyConnection = opts.VerifyConnection

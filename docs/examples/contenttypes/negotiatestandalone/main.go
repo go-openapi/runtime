@@ -59,7 +59,9 @@ func pickContentType() {
 		case mediaTypeXML:
 			_ = xml.NewEncoder(w).Encode(pet)
 		default:
-			_ = json.NewEncoder(w).Encode(pet)
+			if err := json.NewEncoder(w).Encode(pet); err != nil {
+				log.Println(err)
+			}
 		}
 	})
 

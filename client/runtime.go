@@ -335,7 +335,7 @@ func (r *Runtime) SetResponseReader(f ClientResponseFunc) {
 
 func (r *Runtime) ensureContext(operation *runtime.ClientOperation) context.Context {
 	switch {
-	case operation.Context != nil: //nolint:staticcheck // kept for backward compatibility
+	case operation.Context != nil:
 		return operation.Context
 	case r.Context != nil:
 		return r.Context

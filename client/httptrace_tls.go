@@ -108,22 +108,18 @@ func classifyTLSError(err error) tlsAxis {
 	// Cert-chain errors are the most specific local diagnostic
 	// and should be reported even if a generic alert is also
 	// present in the chain.
-	var certInvalid x509.CertificateInvalidError
-	if errors.As(err, &certInvalid) {
+	if _, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
 		return tlsAxisCertChain
 	}
-	var unknownAuth x509.UnknownAuthorityError
-	if errors.As(err, &unknownAuth) {
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
 		return tlsAxisCertChain
 	}
-	var hostnameErr x509.HostnameError
-	if errors.As(err, &hostnameErr) {
+	if _, ok := errors.AsType[x509.HostnameError](err); ok {
 		return tlsAxisCertChain
 	}
 
 	// TLS alert classification.
-	var alert tls.AlertError
-	if errors.As(err, &alert) {
+	if alert, ok := errors.AsType[tls.AlertError](err); ok {
 		switch alert {
 		case errTLSAlertProtocolVersion:
 			return tlsAxisProtocolVersion
@@ -188,20 +184,17 @@ func (s *traceSession) diagnoseCipher(err error) {
 func (s *traceSession) diagnoseCertChain(err error) {
 	s.emitf("#   axis: cert-chain")
 
-	var certInvalid x509.CertificateInvalidError
-	if errors.As(err, &certInvalid) {
+	if certInvalid, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
 		s.diagnoseCertInvalid(certInvalid)
 		return
 	}
 
-	var unknownAuth x509.UnknownAuthorityError
-	if errors.As(err, &unknownAuth) {
+	if unknownAuth, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
 		s.diagnoseUnknownAuthority(unknownAuth)
 		return
 	}
 
-	var hostnameErr x509.HostnameError
-	if errors.As(err, &hostnameErr) {
+	if hostnameErr, ok := errors.AsType[x509.HostnameError](err); ok {
 		s.diagnoseHostnameMismatch(hostnameErr)
 		return
 	}
