@@ -19,7 +19,7 @@ What the five pages below cover:
 
 | Page                                        | About                                                                       |
 |---------------------------------------------|-----------------------------------------------------------------------------|
-| [Transport](./transport/)                   | `Runtime` configuration: TLS, timeouts, proxy, keepalive, debug logging     |
+| [Transport](./transport/)                   | `Runtime` configuration: TLS, timeouts, proxy, keepalive, in-process calls, debug logging |
 | [Authentication](./auth/)                   | `ClientAuthInfoWriter` and the built-in helpers (Basic, API key, Bearer)    |
 | [Tracing](./tracing/)                       | OpenTelemetry support and the legacy OpenTracing compat module              |
 | [Building & submitting requests](./requests/) | `ClientOperation`, `Submit` vs `SubmitContext`, the v0.30 context-only pivot |

@@ -2,8 +2,8 @@
 title: Transport
 weight: 10
 description: |
-  Configuring client.Runtime — TLS, timeouts, proxy, keepalive and
-  the underlying http.Client.
+  Configuring client.Runtime — TLS, timeouts, proxy, keepalive,
+  the underlying http.Client and in-process calls.
 ---
 
 [`client.Runtime`](https://pkg.go.dev/github.com/go-openapi/runtime/client#Runtime)
@@ -211,6 +211,40 @@ This is **not** enabled by default because for some servers the
 response stream never completes and draining would block forever.
 Turn it on when you've confirmed the server you're talking to does
 the right thing.
+
+## In-process calls — `InProcessTransport`
+
+[`InProcessTransport`](https://pkg.go.dev/github.com/go-openapi/runtime/client#InProcessTransport)
+serves each request with an `http.Handler` in the same process, with
+no listener. Use it to test a server through its client, or to call an
+API that the program serves itself with the same code as a remote call:
+
+{{< code file="client/transport/main.go" lang="go" region="inProcess" >}}
+
+With go-swagger, pass the handler of the generated API:
+`client.InProcessTransport(api.Serve(nil))`.
+
+The calls are still HTTP calls. The client encodes each request and
+decodes each response, and the server binds and validates each request,
+as over the network.
+
+The handler runs in its own goroutine and writes the response body to a
+pipe, so the client reads a streamed response while the handler writes
+it. The handler's request carries the client's context. Closing the
+response body cancels that context.
+
+Limitations:
+
+- `r.TLS` is nil: client certificate authentication fails. To test it,
+  wrap the handler and set `r.TLS` before calling it.
+- `r.RemoteAddr` is `127.0.0.1:0`.
+- Trailers and `http.Hijacker` are not supported, and informational
+  (1xx) responses are dropped.
+- A panic in the handler returns an error to the client. net/http logs
+  the panic and drops the connection instead.
+- The settings of a network transport do nothing: TLS options, proxy,
+  timeouts of the `*http.Transport`, and `rt.Trace`. The request
+  timeout and the context deadline still apply.
 
 ## Debug logging
 
