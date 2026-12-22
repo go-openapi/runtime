@@ -58,6 +58,7 @@ your OAuth provider.
 | `WithUIAssetsURL(string)`     | URL of the JS bundle for the UI.                                                         | Redoc → `https://cdn.jsdelivr.net/npm/redoc@3/bundles/redoc.standalone.js`<br/>RapiDoc → `https://unpkg.com/rapidoc/dist/rapidoc-min.js`<br/>Swagger UI → `https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js`     |
 | `WithUITemplate(tpl)`         | Replace the bundled HTML template entirely (`~string` or `~[]byte`).                     | bundled minimal template                                                                                                                                                                                             |
 | `WithSpecURL(string)`         | URL the UI fetches the spec from.                                                        | `/swagger.json`                                                                                                                                                                                                      |
+| `WithSpecURLs(specs...)`      | Several specs, with a selector in the page (see [below](#several-specs)).                | none                                                                                                                                                                                                                 |
 | `WithSwaggerUIOptions(opts)`  | Swagger UI only: asset URLs, favicons, OAuth2 callback URL (see below).                  | zero value                                                                                                                                                                                                           |
 
 `WithUITemplate` panics at request time if the supplied template fails
@@ -67,6 +68,28 @@ templates each UI accepts:
 - Redoc: <https://github.com/Redocly/redoc/blob/main/docs/deployment/html.md>
 - RapiDoc: <https://github.com/rapi-doc/RapiDoc>
 - Swagger UI: <https://github.com/swagger-api/swagger-ui>
+
+### Several specs
+
+`WithSpecURLs` lists several documents, and adds a selector to the page.
+Serve each document at its URL:
+
+{{< code file="standalone/docui/main.go" lang="go" region="severalSpecs" >}}
+
+The page opens the first document. To link to another one, pass its name
+in the query: `/docs?urls.primaryName=Orders`. The same link works with
+all the UIs.
+
+- Swagger UI shows the selector in its top bar.
+- Redoc and RapiDoc have no selector. Their default template adds a bar at
+  the top of the page, with a small inline script. If your
+  `Content-Security-Policy` forbids inline scripts, the selector does not
+  work.
+- Names must be unique: `docui` adds a number to the duplicates, such as
+  `Pets (2)`. An empty name defaults to the URL.
+- With a single document, the page has no selector, as with `WithSpecURL`.
+- In your own template (`WithUITemplate`), range over `.SpecURLs`, which
+  has the fields `.Name` and `.URL`.
 
 ### Swagger UI options — `docui.SwaggerUIOptions`
 

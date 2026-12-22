@@ -48,6 +48,7 @@ func main() {
 	serveSpec()
 	useSpec()
 	pathFromOptions()
+	severalSpecs()
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		puttingItTogether()
 	}
@@ -131,6 +132,27 @@ func pathFromOptions() {
 		uiOpts...,
 	)
 	// endsnippet:pathFromOptions
+
+	use(handler)
+}
+
+func severalSpecs() {
+	api := myAPIHandler()
+	petsSpec, ordersSpec := specBytes, specBytes
+
+	// snippet:severalSpecs
+	specs := docui.UseSpec(petsSpec, docui.WithSpecPath("/specs/pets.json"))
+	moreSpecs := docui.UseSpec(ordersSpec, docui.WithSpecPath("/specs/orders.json"))
+
+	ui := docui.UseSwaggerUI(
+		docui.WithSpecURLs(
+			docui.NamedSpecURL{Name: "Pets", URL: "/specs/pets.json"},
+			docui.NamedSpecURL{Name: "Orders", URL: "/specs/orders.json"},
+		),
+	)
+
+	handler := ui(specs(moreSpecs(api)))
+	// endsnippet:severalSpecs
 
 	use(handler)
 }
