@@ -59,7 +59,8 @@ your OAuth provider.
 | `WithUITemplate(tpl)`         | Replace the bundled HTML template entirely (`~string` or `~[]byte`).                     | bundled minimal template                                                                                                                                                                                             |
 | `WithSpecURL(string)`         | URL the UI fetches the spec from.                                                        | `/swagger.json`                                                                                                                                                                                                      |
 | `WithSpecURLs(specs...)`      | Several specs, with a selector in the page (see [below](#several-specs)).                | none                                                                                                                                                                                                                 |
-| `WithSwaggerUIOptions(opts)`  | Swagger UI only: asset URLs, favicons, OAuth2 callback URL (see below).                  | zero value                                                                                                                                                                                                           |
+| `WithSwaggerUIOptions(opts)`  | Swagger UI only: asset URLs, favicons, OAuth2 callback URL, validator (see below).       | zero value                                                                                                                                                                                                           |
+| `WithRedocOptions(opts)`      | Redoc only: telemetry (see [below](#redoc-options--docuiredocoptions)).                  | zero value                                                                                                                                                                                                           |
 
 `WithUITemplate` panics at request time if the supplied template fails
 to parse or execute — fail loud, not silent. Reference docs for the
@@ -103,6 +104,7 @@ and RapiDoc ignore it. An empty field keeps its default.
 | `Favicon16`         | URL of the 16x16 favicon.                                  | `https://unpkg.com/swagger-ui-dist/favicon-16x16.png`         |
 | `Favicon32`         | URL of the 32x32 favicon.                                  | `https://unpkg.com/swagger-ui-dist/favicon-32x32.png`         |
 | `OAuth2CallbackURL` | `oauth2RedirectUrl` passed to Swagger UI.                  | `{base}/{path}/oauth2-callback`                               |
+| `SpecValidator`     | Shows the badge of `validator.swagger.io`.                 | `false`                                                       |
 
 Set both favicons. If either `Favicon16` or `Favicon32` is empty, the
 page uses both defaults:
@@ -119,6 +121,36 @@ mw := docui.UseSwaggerUI(
 The page links the icons; serve the image files yourself, or use
 absolute URLs. Redoc and RapiDoc have no favicon option: give them
 your own page with `WithUITemplate`.
+
+### Redoc options — `docui.RedocOptions`
+
+`WithRedocOptions` takes a `docui.RedocOptions` struct. The other UIs
+ignore it.
+
+| Field       | Purpose                                          | Default |
+|-------------|--------------------------------------------------|---------|
+| `Telemetry` | Lets Redoc v3 send usage data to Redocly.        | `false` |
+
+### Calls to third parties
+
+By default, the pages only load their assets: the UI, its fonts and its
+images. Two options add calls to another site:
+
+| Option                           | Site                       | Data sent                                            |
+|----------------------------------|----------------------------|------------------------------------------------------|
+| `RedocOptions.Telemetry`         | `otel.cloud.redocly.com`   | [usage data](https://redocly.com/docs/redoc/v3.x/telemetry), without the content of the spec |
+| `SwaggerUIOptions.SpecValidator` | `validator.swagger.io`     | the URL of the spec, unless it is on localhost        |
+
+Up to v0.35.1, both were on. To get them back:
+
+```go
+docui.WithRedocOptions(docui.RedocOptions{Telemetry: true})
+docui.WithSwaggerUIOptions(docui.SwaggerUIOptions{SpecValidator: true})
+```
+
+A template set by `WithUITemplate` makes its own choice: set
+`disable-telemetry="true"` on the `<redoc>` tag, or `validatorUrl: null`
+in the Swagger UI configuration.
 
 ### Redoc v2
 

@@ -165,7 +165,7 @@ func TestServe(t *testing.T) {
 		htmlResponse := recorder.Body.String()
 		assert.StringContainsTf(t, htmlResponse, "<title>Swagger Petstore</title>", "should default to the API's title")
 		assert.StringContainsTf(t, htmlResponse, "<redoc", "should default to Redoc UI")
-		assert.StringContainsTf(t, htmlResponse, "spec-url='/swagger.json'>", "should default to /swagger.json spec document")
+		assert.StringContainsTf(t, htmlResponse, "spec-url='/swagger.json'", "should default to /swagger.json spec document")
 	})
 }
 
@@ -223,7 +223,7 @@ func TestServeWithUIs(t *testing.T) {
 				assert.EqualT(t, http.StatusOK, recorder.Code)
 
 				htmlResponse := recorder.Body.String()
-				assert.StringContainsT(t, htmlResponse, fmt.Sprintf("<redoc spec-url='%s'></redoc>", alternateSpecPath))
+				assert.StringContainsT(t, htmlResponse, fmt.Sprintf("<redoc spec-url='%s'", alternateSpecPath))
 			})
 
 			t.Run("should find spec", func(t *testing.T) {

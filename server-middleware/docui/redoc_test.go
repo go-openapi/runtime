@@ -27,7 +27,7 @@ func TestRedocMiddleware(t *testing.T) {
 
 		body := recorder.Body.String()
 		assert.StringContainsT(t, body, fmt.Sprintf("<title>%s</title>", defaultDocsTitle))
-		assert.StringContainsT(t, body, fmt.Sprintf("<redoc spec-url='%s'></redoc>", defaultDocsURL))
+		assert.StringContainsT(t, body, fmt.Sprintf(`<redoc spec-url='%s' disable-telemetry="true"></redoc>`, defaultDocsURL))
 		assert.StringContainsT(t, body, fmt.Sprintf(`<script type="module" src="%s">`, redocV3URL))
 	})
 
@@ -59,6 +59,15 @@ func TestRedocMiddleware(t *testing.T) {
 		}
 	})
 
+	t.Run("with telemetry", func(t *testing.T) {
+		const attribute = "disable-telemetry"
+
+		assert.StringNotContainsT(t, servePage(t, Redoc, WithRedocOptions(RedocOptions{Telemetry: true})), attribute)
+		assert.StringContainsT(t, servePage(t, Redoc, WithRedocOptions(RedocOptions{})), attribute+`="true"`)
+		// Redoc v2 has no telemetry
+		assert.StringNotContainsT(t, servePage(t, redocV2), attribute)
+	})
+
 	t.Run("with Redoc v2 and custom template", func(t *testing.T) {
 		const tpl = `<redoc spec-url='{{ .SpecURL }}'></redoc><script defer src="{{ .AssetsURL }}"></script>`
 
@@ -84,7 +93,7 @@ func TestRedocMiddleware(t *testing.T) {
 
 		h.ServeHTTP(recorder, req)
 		assert.EqualT(t, http.StatusOK, recorder.Code)
-		assert.StringContainsT(t, recorder.Body.String(), "<redoc spec-url='/ui/swagger.json'></redoc>")
+		assert.StringContainsT(t, recorder.Body.String(), "<redoc spec-url='/ui/swagger.json'")
 	})
 
 	t.Run("with custom assets URL", func(t *testing.T) {

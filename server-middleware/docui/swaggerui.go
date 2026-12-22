@@ -118,6 +118,9 @@ const (
         {{- end }}
         dom_id: '#swagger-ui',
         deepLinking: true,
+        {{- if not .SpecValidator }}
+        validatorUrl: null,
+        {{- end }}
         presets: [
           SwaggerUIBundle.presets.apis,
           SwaggerUIStandalonePreset
