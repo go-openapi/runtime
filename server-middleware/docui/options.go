@@ -56,6 +56,14 @@ type SwaggerUIOptions struct {
 	//   - 32x32: https://unpkg.com/swagger-ui-dist/favicon-32x32.png
 	Favicon32 string
 	Favicon16 string
+
+	// SpecValidator shows a badge with the result of the validation of the spec by https://validator.swagger.io.
+	//
+	// The page sends the URL of the spec to this site, unless this URL is on localhost.
+	// The validator then downloads the spec, so it only works with a public URL.
+	//
+	// Default: false
+	SpecValidator bool
 }
 
 // RedocOptions define a group of extra options specific to the Redoc component.

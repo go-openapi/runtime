@@ -120,6 +120,14 @@ func TestSwaggerUIMiddleware(t *testing.T) {
 		assert.StringContainsT(t, body, swaggerFavicon16Latest)
 	})
 
+	t.Run("with spec validator", func(t *testing.T) {
+		const disabled = "validatorUrl: null,"
+
+		assert.StringContainsT(t, servePage(t, SwaggerUI), disabled)
+		assert.StringNotContainsT(t,
+			servePage(t, SwaggerUI, WithSwaggerUIOptions(SwaggerUIOptions{SpecValidator: true})), "validatorUrl")
+	})
+
 	t.Run("OAuth2CallbackURL appears in the JS scriptlet when set", func(t *testing.T) {
 		h := SwaggerUI(nil, WithSwaggerUIOptions(SwaggerUIOptions{
 			OAuth2CallbackURL: "/docs/oauth2-callback",
