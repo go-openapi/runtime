@@ -100,7 +100,7 @@ const (
   </head>
   <body>
     {{- if .SpecURLs }}{{ template "specSelector" . }}{{ end }}
-    <redoc spec-url='{{ .SpecURL }}'{{ if .SpecURLs }} scroll-y-offset="44"{{ end }}></redoc>
+    <redoc spec-url='{{ .SpecURL }}'{{ if not .Telemetry }} disable-telemetry="true"{{ end }}{{ if .SpecURLs }} scroll-y-offset="44"{{ end }}></redoc>
     {{- if .SpecURLs }}{{ template "specSelectorScript" }}{{ end }}
     <script type="module" src="{{ .AssetsURL }}"> </script>
   </body>
