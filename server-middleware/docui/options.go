@@ -84,6 +84,9 @@ type (
 		// SpecURL is the URL of the spec document.
 		SpecURL string
 
+		// SpecURLs lists the spec documents of a page with a selector. It is empty when there is only one.
+		SpecURLs []NamedSpecURL
+
 		// Title for the documentation site, default to: API documentation
 		Title string
 
@@ -172,6 +175,8 @@ func WithUITemplate[StringOrBytes ~string | ~[]byte](tpl StringOrBytes) Option {
 // WithSpecURL sets the URL of the spec document.
 //
 // Defaults to: /swagger.json
+//
+// Use [WithSpecURLs] to display several documents.
 func WithSpecURL(u string) Option {
 	return func(o *options) {
 		o.SpecURL = u
@@ -258,6 +263,7 @@ func optionsWithDefaults(opts []Option, prepend ...Option) options {
 	for _, apply := range prepend {
 		apply(&o)
 	}
+	o.resolveSpecURLs()
 
 	return o
 }
