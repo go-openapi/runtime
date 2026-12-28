@@ -13,7 +13,7 @@ require (
 	github.com/go-openapi/loads v0.27.0
 	github.com/go-openapi/runtime v0.36.0
 	github.com/go-openapi/runtime/server-middleware v0.36.0
-	github.com/go-openapi/strfmt v0.28.1
+	github.com/go-openapi/strfmt v0.28.2
 	github.com/go-openapi/testify/v2 v2.9.1
 	github.com/justinas/alice v1.2.0
 	go.opentelemetry.io/otel v1.48.0
