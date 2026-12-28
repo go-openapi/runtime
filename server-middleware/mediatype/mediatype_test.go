@@ -355,3 +355,39 @@ func mustParse(t *testing.T, s string) MediaType {
 	require.NoError(t, err)
 	return m
 }
+
+func TestBestMatchQZeroExclusion(t *testing.T) {
+	rows := []struct {
+		name    string
+		accept  string
+		offered []string
+		want    string
+	}{
+		// RFC 9110 §12.5.1: q=0 means "not acceptable"; a more
+		// specific q=0 entry must not be overridden by a wildcard.
+		{"exact q=0 beats wildcard", "text/plain;q=0, */*;q=0.5", []string{textPlain}, ""},
+		{"exact q=0 beats type wildcard", "text/plain;q=0, text/*;q=0.5", []string{textPlain}, ""},
+		{"type q=0 beats wildcard", "text/*;q=0, */*;q=0.5", []string{textPlain}, ""},
+		{"excluded offer skipped for other offer", "text/plain;q=0, */*;q=0.5", []string{textPlain, textHTML}, textHTML},
+		// A more specific positive entry still wins over a
+		// less specific q=0 entry.
+		{"exact positive beats type q=0", "text/*;q=0, text/plain;q=0.5", []string{textPlain}, textPlain},
+		{"exact positive beats wildcard q=0", "*/*;q=0, text/plain;q=0.5", []string{textPlain}, textPlain},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			accept := ParseAccept(r.accept)
+			offers := make(Set, 0, len(r.offered))
+			for _, o := range r.offered {
+				offers = append(offers, mustParse(t, o))
+			}
+			best, ok := accept.BestMatch(offers)
+			if r.want == "" {
+				assert.FalseT(t, ok, "want no match, got %q", best.String())
+				return
+			}
+			require.TrueT(t, ok)
+			assert.EqualT(t, r.want, best.String())
+		})
+	}
+}
