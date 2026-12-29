@@ -355,3 +355,49 @@ func mustParse(t *testing.T, s string) MediaType {
 	require.NoError(t, err)
 	return m
 }
+
+func TestBestMatchQZeroExclusion(t *testing.T) {
+	rows := []struct {
+		name    string
+		accept  string
+		offered []string
+		want    string
+		opts    []MatchOption
+	}{
+		// RFC 9110 §12.4.2: q=0 means "not acceptable"; §12.5.1:
+		// a more specific q=0 entry must not be overridden by a
+		// wildcard.
+		{"exact q=0 beats wildcard", "text/plain;q=0, */*;q=0.5", []string{textPlain}, "", nil},
+		{"exact q=0 beats type wildcard", "text/plain;q=0, text/*;q=0.5", []string{textPlain}, "", nil},
+		{"type q=0 beats wildcard", "text/*;q=0, */*;q=0.5", []string{textPlain}, "", nil},
+		{"excluded offer skipped for other offer", "text/plain;q=0, */*;q=0.5", []string{textPlain, textHTML}, textHTML, nil},
+		// A more specific positive entry still wins over a
+		// less specific q=0 entry.
+		{"exact positive beats type q=0", "text/*;q=0, text/plain;q=0.5", []string{textPlain}, textPlain, nil},
+		{"exact positive beats wildcard q=0", "*/*;q=0, text/plain;q=0.5", []string{textPlain}, textPlain, nil},
+		// A weaker match kind does not cancel an exact match at
+		// equal specificity.
+		{"alias q=0 does not cancel exact positive", "application/x-yaml;q=0, application/yaml", []string{"application/yaml"}, "application/yaml", nil},
+		{"suffix q=0 does not cancel exact positive", "application/json;q=0, application/vnd.api+json", []string{"application/vnd.api+json"}, "application/vnd.api+json", []MatchOption{AllowSuffix()}},
+		// A q=0 entry with parameters only excludes offers
+		// carrying those parameters.
+		{"parameterised q=0 does not exclude bare offer", "text/html;level=1;q=0, text/html", []string{textHTML}, textHTML, nil},
+		{"parameterised q=0 does not exclude via wildcard", "application/json;version=2;q=0, */*", []string{"application/json"}, "application/json", nil},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			accept := ParseAccept(r.accept)
+			offers := make(Set, 0, len(r.offered))
+			for _, o := range r.offered {
+				offers = append(offers, mustParse(t, o))
+			}
+			best, ok := accept.BestMatch(offers, r.opts...)
+			if r.want == "" {
+				assert.FalseT(t, ok, "want no match, got %q", best.String())
+				return
+			}
+			require.TrueT(t, ok)
+			assert.EqualT(t, r.want, best.String())
+		})
+	}
+}

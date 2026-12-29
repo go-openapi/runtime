@@ -124,8 +124,16 @@ accept.
 2. Ties on q broken by the highest `Specificity` of the matching `Accept` entry.
 3. Ties on specificity broken by earliest position in `offered`.
 
-Accept entries with `q=0` are treated as **exclusions** and never match.
-Returns `ok=false` if no offer matched any non-zero-q entry.
+Accept entries with `q=0` are treated as **exclusions** (RFC 9110 §12.4.2:
+`q=0` means "not acceptable"): an offer is not acceptable when a `q=0` entry
+at least as specific as the positive entry that would match it also matches
+the offer (§12.5.1: the most specific reference wins), so
+`text/plain;q=0, */*;q=0.5` does not accept `text/plain`. A more specific
+positive entry still wins over a less specific `q=0` entry, as does an
+equal-specificity positive entry whose match kind is stronger than the
+`q=0` entry's; a `q=0` entry carrying parameters only excludes offers
+carrying those parameters. Returns `ok=false` if no offer matched any
+non-zero-q entry.
 
 For the full algorithm — including how `negotiate` wires this up and the
 v0.30 parameter-honouring change — see
