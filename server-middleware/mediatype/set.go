@@ -4,6 +4,7 @@
 package mediatype
 
 import (
+	"cmp"
 	"strings"
 )
 
@@ -34,110 +35,94 @@ func ParseAccept(s string) Set {
 }
 
 // BestMatch picks the offer most acceptable to the receiver's Accept
-// entries. Selection follows RFC 7231 §5.3.2 plus tier-aware
-// ranking:
+// entries.
 //
-//   - highest q-value wins;
-//   - ties on q broken by the highest [MediaType.Specificity] of the
-//     matching Accept entry;
-//   - ties on specificity broken by [MatchKind] (MatchExact beats
-//     MatchAlias beats MatchSuffix);
-//   - ties on match kind broken by earliest position in offered.
+// The most specific Accept entry that matches an offer sets the
+// q-value of that offer (RFC 9110 §12.5.1). With
+// "text/plain;q=0.1, */*;q=0.9", text/plain gets 0.1 and any other
+// type gets 0.9. When several entries match the same offer,
+// BestMatch picks one by:
 //
-// Accept entries with q=0 are treated as exclusions (RFC 9110
-// §12.4.2: q=0 means "not acceptable"): an offer is not acceptable
-// when a q=0 entry at least as specific as the positive entry that
-// would match it also matches the offer, so
-// "text/plain;q=0, */*;q=0.5" does not accept text/plain
-// (§12.5.1: the most specific reference wins). A more specific
-// positive entry still wins over a less specific q=0 entry, as
-// does an equal-specificity positive entry whose match kind is
-// stronger than the q=0 entry's; a q=0 entry carrying parameters
-// only excludes offers carrying those parameters.
+//   - highest [MediaType.Specificity];
+//   - then strongest [MatchKind] (MatchExact beats MatchAlias beats
+//     MatchSuffix);
+//   - then most parameters;
+//   - then highest q-value.
+//
+// An offer whose entry has q=0 is not acceptable (RFC 9110 §12.4.2).
+// BestMatch ranks the remaining offers by:
+//
+//   - highest q-value;
+//   - then highest specificity of the entry;
+//   - then strongest match kind;
+//   - then earliest position in offered.
+//
+// An entry with parameters also matches an offer that lacks them, but
+// an entry for the bare type takes precedence over it. With q=0, such
+// an entry only excludes offers that carry its parameters.
+//
 // MatchSuffix results are only counted when [AllowSuffix] is passed.
-// Returns ok=false if no offer matched any non-zero-q entry.
+// Returns ok=false if no offer is acceptable.
 func (s Set) BestMatch(offered Set, opts ...MatchOption) (best MediaType, ok bool) {
-	if len(s) == 0 || len(offered) == 0 {
-		return MediaType{}, false
-	}
 	o := applyMatchOptions(opts)
-	bestQ := -1.0
-	bestSpec := -1
-	bestKind := MatchNone
-	bestIdx := -1
-	for i, offer := range offered {
-		for _, entry := range s {
-			if entry.Q == 0 {
-				continue
-			}
-			kind := offer.Match(entry)
-			if kind == MatchNone {
-				continue
-			}
-			if kind == MatchSuffix && !o.allowSuffix {
-				continue
-			}
-			if s.excludedByQZero(offer, entry, kind, o) {
-				continue
-			}
-			spec := entry.Specificity()
-			switch {
-			case entry.Q > bestQ:
-				best, ok = offer, true
-				bestQ = entry.Q
-				bestSpec = spec
-				bestKind = kind
-				bestIdx = i
-			case entry.Q < bestQ:
-				// not better
-			case spec > bestSpec:
-				best, ok = offer, true
-				bestSpec = spec
-				bestKind = kind
-				bestIdx = i
-			case spec < bestSpec:
-				// not better
-			case kind > bestKind:
-				best, ok = offer, true
-				bestKind = kind
-				bestIdx = i
-			case kind < bestKind:
-				// not better
-			case bestIdx < 0 || i < bestIdx:
-				best, ok = offer, true
-				bestIdx = i
-			}
+	var (
+		bestEntry MediaType
+		bestKind  MatchKind
+	)
+	for _, offer := range offered {
+		entry, kind := s.governingEntry(offer, o)
+		if kind == MatchNone || entry.Q == 0 {
+			continue
+		}
+		rank := cmp.Or(
+			cmp.Compare(entry.Q, bestEntry.Q),
+			cmp.Compare(entry.Specificity(), bestEntry.Specificity()),
+			cmp.Compare(kind, bestKind),
+		)
+		if !ok || rank > 0 {
+			best, ok = offer, true
+			bestEntry, bestKind = entry, kind
 		}
 	}
 
 	return best, ok
 }
 
-// excludedByQZero reports whether a q=0 entry in s excludes offer
-// for the positive entry under consideration, whose match kind is
-// entryKind. RFC 9110 §12.4.2: q=0 means "not acceptable";
-// §12.5.1: the most specific reference wins, so the q=0 entry must
-// be at least as specific as the positive entry, and on equal
-// specificity its match kind must not be weaker. A q=0 entry with
-// parameters only excludes offers carrying those parameters.
-func (s Set) excludedByQZero(offer, entry MediaType, entryKind MatchKind, o matchOptions) bool {
-	for _, e := range s {
-		if e.Q != 0 || e.Specificity() < entry.Specificity() {
-			continue
-		}
-		kind := offer.Match(e)
+// governingEntry returns the entry of s that sets the q-value of
+// offer, and how offer matches it. The kind is [MatchNone] when no
+// entry applies.
+//
+// See [Set.BestMatch] for the precedence rules.
+func (s Set) governingEntry(offer MediaType, o matchOptions) (governing MediaType, governingKind MatchKind) {
+	var governingSpec, governingParams int
+	for _, entry := range s {
+		kind := offer.Match(entry)
 		if kind == MatchNone || (kind == MatchSuffix && !o.allowSuffix) {
 			continue
 		}
-		if e.Specificity() == entry.Specificity() && kind < entryKind {
-			continue
+		spec, params := entry.Specificity(), len(entry.Params)
+		if !hasParams(offer, entry.Params) {
+			// Match is lenient here: the offer lacks the entry's parameters.
+			// The client rejected only the parameterised form, so q=0 does not apply.
+			if entry.Q == 0 {
+				continue
+			}
+			// Rank the entry just below the same entry without parameters.
+			spec, params = min(spec, SpecificityExact), -1
 		}
-		if !hasParams(offer, e.Params) {
-			continue
+		precedence := cmp.Or(
+			cmp.Compare(spec, governingSpec),
+			cmp.Compare(kind, governingKind),
+			cmp.Compare(params, governingParams),
+			cmp.Compare(entry.Q, governing.Q),
+		)
+		if governingKind == MatchNone || precedence > 0 {
+			governing, governingKind = entry, kind
+			governingSpec, governingParams = spec, params
 		}
-		return true
 	}
-	return false
+
+	return governing, governingKind
 }
 
 // hasParams reports whether m carries every parameter in want.

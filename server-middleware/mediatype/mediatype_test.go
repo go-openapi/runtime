@@ -401,3 +401,73 @@ func TestBestMatchQZeroExclusion(t *testing.T) {
 		})
 	}
 }
+
+// TestBestMatchRFC9110Table5 checks the q-value of each media type
+// in the example of RFC 9110 §12.5.1, table 5.
+func TestBestMatchRFC9110Table5(t *testing.T) {
+	accept := ParseAccept("text/*;q=0.3, text/plain;q=0.7, text/plain;format=flowed, " +
+		"text/plain;format=fixed;q=0.4, */*;q=0.5")
+	rows := []struct {
+		offer string
+		wantQ float64
+	}{
+		{"text/plain;format=flowed", 1},
+		{textPlain, 0.7},
+		{textHTML, 0.3},
+		{imageJPG, 0.5},
+		{"text/plain;format=fixed", 0.4},
+		// The published table lists 0.7 here. Verified erratum 7138 corrects it to 0.3.
+		{"text/html;level=3", 0.3},
+	}
+	for _, r := range rows {
+		t.Run(r.offer, func(t *testing.T) {
+			entry, kind := accept.governingEntry(mustParse(t, r.offer), matchOptions{})
+			assert.EqualT(t, MatchExact, kind)
+			assert.EqualT(t, r.wantQ, entry.Q)
+		})
+	}
+}
+
+func TestBestMatchPrecedence(t *testing.T) {
+	const (
+		htmlLevel1  = "text/html; level=1"
+		htmlLevel1b = "text/html; level=1; v=2"
+	)
+	rows := []struct {
+		name    string
+		accept  string
+		offered []string
+		want    string
+		opts    []MatchOption
+	}{
+		{"exact entry lowers q below wildcard", "text/plain;q=0.1, */*;q=0.9", []string{textPlain, textHTML}, textHTML, nil},
+		{"type wildcard lowers q below any", "text/*;q=0.1, */*;q=0.9", []string{textPlain, imagePNG}, imagePNG, nil},
+		{"low q offer still selected alone", "text/plain;q=0.1, */*;q=0.9", []string{textPlain}, textPlain, nil},
+		{"entry order is irrelevant", "*/*;q=0.9, text/plain;q=0.1", []string{textPlain, textHTML}, textHTML, nil},
+		{"duplicate entries: highest q wins", "text/plain;q=0.1, text/plain;q=0.9, text/html;q=0.5", []string{textHTML, textPlain}, textPlain, nil},
+		{"alias entry lowers q below wildcard", "application/x-yaml;q=0.1, */*;q=0.9", []string{mtYAML, textHTML}, textHTML, nil},
+		{"exact entry governs over alias entry", "application/x-yaml, application/yaml;q=0.1, text/html;q=0.5", []string{mtYAML, textHTML}, textHTML, nil},
+		{
+			"exact entry governs over suffix entry", "application/json, application/vnd.api+json;q=0.1, text/html;q=0.5",
+			[]string{mtAPIJSON, textHTML}, textHTML,
+			[]MatchOption{AllowSuffix()},
+		},
+		// Parameters.
+		{"bare entry governs bare offer", "text/html;level=1, text/html;q=0.1, text/plain;q=0.5", []string{textHTML, textPlain}, textPlain, nil},
+		{"parameterised entry governs over wildcard for bare offer", "text/html;level=1, */*;q=0.1", []string{textPlain, textHTML}, textHTML, nil},
+		{"more parameters are more specific", "text/html;level=1, text/html;level=1;v=2;q=0.1, text/plain;q=0.5", []string{htmlLevel1b, textPlain}, textPlain, nil},
+		{"more parameters beat a q=0 entry", "text/html;level=1;q=0, text/html;level=1;v=2", []string{htmlLevel1b}, htmlLevel1b, nil},
+		{"parameterised q=0 excludes offer with parameters", "text/html;level=1;q=0, */*", []string{htmlLevel1}, "", nil},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			offers := make(Set, 0, len(r.offered))
+			for _, o := range r.offered {
+				offers = append(offers, mustParse(t, o))
+			}
+			best, ok := ParseAccept(r.accept).BestMatch(offers, r.opts...)
+			assert.EqualT(t, r.want != "", ok)
+			assert.EqualT(t, r.want, best.String())
+		})
+	}
+}
