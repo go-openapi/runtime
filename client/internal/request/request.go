@@ -754,7 +754,7 @@ func (r *Request) streamMultipartParts(ctx context.Context, mp *multipart.Writer
 					logClose(err, pw)
 					return
 				}
-				fileContentType = http.DetectContentType(buf)
+				fileContentType = http.DetectContentType(buf[:size])
 				fi = runtime.NamedReader(fi.Name(), io.MultiReader(bytes.NewReader(buf[:size]), fi))
 			}
 

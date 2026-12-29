@@ -627,6 +627,7 @@ func TestBuildRequest_BuildHTTP_File_ContentType(t *testing.T) {
 			contentType:     runtime.DefaultMime,
 		})
 		_ = req.SetFileParam("file2", mustGetFile(testFile2))
+		_ = req.SetFileParam("file3", runtime.NamedReader("small.txt", strings.NewReader("hello")))
 
 		return nil
 	})
@@ -660,6 +661,7 @@ func TestBuildRequest_BuildHTTP_File_ContentType(t *testing.T) {
 	}
 	fileverifier("file1", 0, testFile1, cont, runtime.DefaultMime)
 	fileverifier("file2", 0, testFile2, cont2, "text/plain; charset=utf-8")
+	fileverifier("file3", 0, "small.txt", []byte("hello"), "text/plain; charset=utf-8")
 }
 
 func TestBuildRequest_BuildHTTP_BasePath(t *testing.T) {
