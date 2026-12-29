@@ -165,6 +165,11 @@ func TestNegotiateContentTypeIgnoreParameters(t *testing.T) {
 			imagePNG, []string{textPlainUTF8}, "",
 			"",
 		},
+		{
+			"q=0 on a parameterised entry does not exclude the accepted bare type",
+			"text/plain;charset=ascii;q=0, text/plain", []string{textPlainUTF8}, "",
+			textPlainUTF8,
+		},
 	}
 
 	for _, c := range cases {

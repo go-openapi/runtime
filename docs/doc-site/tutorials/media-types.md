@@ -258,12 +258,18 @@ ranks the offers, and returns the winning offer (a string from the
 
 ### Ranking
 
-Per RFC 7231 §5.3.2, in order:
+Per RFC 9110 §12.5.1, the most specific `Accept` entry that matches an
+offer sets the q-value of that offer
+(`type/subtype;params` > `type/subtype` > `type/*` > `*/*`).
+With `Accept: text/plain;q=0.1, */*;q=0.9`, an offer of `text/plain` gets
+0.1 and an offer of `text/html` gets 0.9, so `text/html` wins.
 
-1. Highest **q-value** (`q=0` excludes an offer entirely).
-2. Highest **specificity** of the matched `Accept` entry
-   (`type/subtype;params` > `type/subtype` > `type/*` > `*/*`).
-3. Earliest position in the `offers` slice.
+An offer whose entry has `q=0` is excluded. The others are ranked, in order, by:
+
+1. Highest **q-value**.
+2. Highest **specificity** of that `Accept` entry.
+3. Strongest match tier (exact, then alias, then suffix).
+4. Earliest position in the `offers` slice.
 
 ### Multiple `Accept` headers
 

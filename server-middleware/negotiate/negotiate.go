@@ -120,11 +120,13 @@ func ContentEncoding(r *http.Request, offers []string) string {
 }
 
 // ContentType returns the best offered content type for the request's
-// Accept header. If two offers match with equal weight, then the more
-// specific offer is preferred (text/* trumps */*; type/subtype trumps
-// type/*). If two offers match with equal weight and specificity, then
-// the offer earlier in the list is preferred. If no offers match, then
-// defaultOffer is returned.
+// Accept header. The most specific Accept entry that matches an offer
+// sets its q-value (type/subtype trumps type/*, which trumps */*), and
+// the offer with the highest q-value wins. If two offers have equal
+// q-values, the one matched by the more specific entry is preferred,
+// then the one earlier in the list. An offer with q=0 is not
+// acceptable. If no offer is acceptable, then defaultOffer is returned.
+// See [mediatype.Set.BestMatch] for the full rules.
 //
 // As of v0.30 the matching rule honours MIME-type parameters: an Accept
 // entry of "text/plain;charset=utf-8" matches an offer of bare

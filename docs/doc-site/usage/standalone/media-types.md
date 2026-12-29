@@ -118,22 +118,31 @@ on pkg.go.dev for the authoritative signatures.
 value), skipping malformed entries silently — be liberal in what you
 accept.
 
-`BestMatch` ranks the *offered* set against the receiver `Accept` set:
+`BestMatch` ranks the *offered* set against the receiver `Accept` set.
 
-1. Highest q-value wins.
-2. Ties on q broken by the highest `Specificity` of the matching `Accept` entry.
-3. Ties on specificity broken by earliest position in `offered`.
+First, the most specific `Accept` entry that matches an offer sets the
+q-value of that offer (RFC 9110 §12.5.1). With `text/plain;q=0.1, */*;q=0.9`,
+`text/plain` gets 0.1 and any other type gets 0.9. When several entries match
+the same offer, `BestMatch` picks one by:
 
-Accept entries with `q=0` are treated as **exclusions** (RFC 9110 §12.4.2:
-`q=0` means "not acceptable"): an offer is not acceptable when a `q=0` entry
-at least as specific as the positive entry that would match it also matches
-the offer (§12.5.1: the most specific reference wins), so
-`text/plain;q=0, */*;q=0.5` does not accept `text/plain`. A more specific
-positive entry still wins over a less specific `q=0` entry, as does an
-equal-specificity positive entry whose match kind is stronger than the
-`q=0` entry's; a `q=0` entry carrying parameters only excludes offers
-carrying those parameters. Returns `ok=false` if no offer matched any
-non-zero-q entry.
+1. Highest `Specificity`.
+2. Strongest `MatchKind` (exact, then alias, then suffix).
+3. Most parameters.
+4. Highest q-value.
+
+An offer whose entry has `q=0` is **not acceptable** (§12.4.2). `BestMatch`
+then ranks the remaining offers by:
+
+1. Highest q-value.
+2. Highest `Specificity` of the entry.
+3. Strongest `MatchKind`.
+4. Earliest position in `offered`.
+
+An entry with parameters also matches an offer that lacks them, but an entry
+for the bare type takes precedence over it. With `q=0`, such an entry only
+excludes offers that carry its parameters.
+
+Returns `ok=false` if no offer is acceptable.
 
 For the full algorithm — including how `negotiate` wires this up and the
 v0.30 parameter-honouring change — see
