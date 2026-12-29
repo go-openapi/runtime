@@ -44,12 +44,16 @@ func ParseAccept(s string) Set {
 //     MatchAlias beats MatchSuffix);
 //   - ties on match kind broken by earliest position in offered.
 //
-// Accept entries with q=0 are treated as exclusions: an offer is
-// not acceptable when a q=0 entry at least as specific as the
-// positive entry that would match it also matches the offer
-// (RFC 9110 §12.5.1), so "text/plain;q=0, */*;q=0.5" does not
-// accept text/plain. A more specific positive entry still wins
-// over a less specific q=0 entry.
+// Accept entries with q=0 are treated as exclusions (RFC 9110
+// §12.4.2: q=0 means "not acceptable"): an offer is not acceptable
+// when a q=0 entry at least as specific as the positive entry that
+// would match it also matches the offer, so
+// "text/plain;q=0, */*;q=0.5" does not accept text/plain
+// (§12.5.1: the most specific reference wins). A more specific
+// positive entry still wins over a less specific q=0 entry, as
+// does an equal-specificity positive entry whose match kind is
+// stronger than the q=0 entry's; a q=0 entry carrying parameters
+// only excludes offers carrying those parameters.
 // MatchSuffix results are only counted when [AllowSuffix] is passed.
 // Returns ok=false if no offer matched any non-zero-q entry.
 func (s Set) BestMatch(offered Set, opts ...MatchOption) (best MediaType, ok bool) {
@@ -73,7 +77,7 @@ func (s Set) BestMatch(offered Set, opts ...MatchOption) (best MediaType, ok boo
 			if kind == MatchSuffix && !o.allowSuffix {
 				continue
 			}
-			if s.excludedByQZero(offer, entry, o) {
+			if s.excludedByQZero(offer, entry, kind, o) {
 				continue
 			}
 			spec := entry.Specificity()
@@ -109,10 +113,14 @@ func (s Set) BestMatch(offered Set, opts ...MatchOption) (best MediaType, ok boo
 	return best, ok
 }
 
-// excludedByQZero reports whether a q=0 entry in s matches offer
-// with specificity at least that of the positive entry under
-// consideration.
-func (s Set) excludedByQZero(offer, entry MediaType, o matchOptions) bool {
+// excludedByQZero reports whether a q=0 entry in s excludes offer
+// for the positive entry under consideration, whose match kind is
+// entryKind. RFC 9110 §12.4.2: q=0 means "not acceptable";
+// §12.5.1: the most specific reference wins, so the q=0 entry must
+// be at least as specific as the positive entry, and on equal
+// specificity its match kind must not be weaker. A q=0 entry with
+// parameters only excludes offers carrying those parameters.
+func (s Set) excludedByQZero(offer, entry MediaType, entryKind MatchKind, o matchOptions) bool {
 	for _, e := range s {
 		if e.Q != 0 || e.Specificity() < entry.Specificity() {
 			continue
@@ -121,9 +129,25 @@ func (s Set) excludedByQZero(offer, entry MediaType, o matchOptions) bool {
 		if kind == MatchNone || (kind == MatchSuffix && !o.allowSuffix) {
 			continue
 		}
+		if e.Specificity() == entry.Specificity() && kind < entryKind {
+			continue
+		}
+		if !hasParams(offer, e.Params) {
+			continue
+		}
 		return true
 	}
 	return false
+}
+
+// hasParams reports whether m carries every parameter in want.
+func hasParams(m MediaType, want map[string]string) bool {
+	for k, v := range want {
+		if got, ok := m.Params[k]; !ok || !strings.EqualFold(got, v) {
+			return false
+		}
+	}
+	return true
 }
 
 // splitTopLevel splits s on top-level commas, respecting double-quoted
