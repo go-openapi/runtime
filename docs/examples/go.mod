@@ -8,12 +8,12 @@ go 1.26.0
 
 require (
 	github.com/CAFxX/httpcompression v0.0.9
-	github.com/go-openapi/analysis v1.0.5
-	github.com/go-openapi/errors v0.22.9
-	github.com/go-openapi/loads v0.27.0
+	github.com/go-openapi/analysis v1.1.1
+	github.com/go-openapi/errors v0.23.0
+	github.com/go-openapi/loads v0.27.1
 	github.com/go-openapi/runtime v0.36.0
 	github.com/go-openapi/runtime/server-middleware v0.36.0
-	github.com/go-openapi/strfmt v0.28.2
+	github.com/go-openapi/strfmt v0.29.0
 	github.com/go-openapi/testify/v2 v2.9.1
 	github.com/justinas/alice v1.2.0
 	go.opentelemetry.io/otel v1.48.0
@@ -26,10 +26,10 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
-	github.com/go-openapi/go-yaml v0.0.8 // indirect
-	github.com/go-openapi/jsonpointer v1.0.4 // indirect
-	github.com/go-openapi/jsonreference v1.0.4 // indirect
-	github.com/go-openapi/spec v1.0.4 // indirect
+	github.com/go-openapi/go-yaml v0.1.0 // indirect
+	github.com/go-openapi/jsonpointer v1.0.5 // indirect
+	github.com/go-openapi/jsonreference v1.0.5 // indirect
+	github.com/go-openapi/spec v1.0.5 // indirect
 	github.com/go-openapi/swag/conv v0.31.0 // indirect
 	github.com/go-openapi/swag/fileutils v0.31.0 // indirect
 	github.com/go-openapi/swag/jsonutils v0.31.0 // indirect
@@ -39,7 +39,7 @@ require (
 	github.com/go-openapi/swag/stringutils v0.31.0 // indirect
 	github.com/go-openapi/swag/typeutils v0.31.0 // indirect
 	github.com/go-openapi/swag/yamlutils v0.31.0 // indirect
-	github.com/go-openapi/validate v1.1.0 // indirect
+	github.com/go-openapi/validate v1.2.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/compress v1.21.0 // indirect
