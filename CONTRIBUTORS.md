@@ -4,12 +4,12 @@
 
 | Total Contributors | Total Contributions |
 | --- | --- |
-| 72  | 586  |
+| 73  | 638  |
 
 | Username | All Time Contribution Count | All Commits |
 | --- | --- | --- |
 | @casualjim | 268 | <https://github.com/go-openapi/runtime/commits?author=casualjim> |
-| @fredbi | 158 | <https://github.com/go-openapi/runtime/commits?author=fredbi> |
+| @fredbi | 209 | <https://github.com/go-openapi/runtime/commits?author=fredbi> |
 | @youyuanwu | 19 | <https://github.com/go-openapi/runtime/commits?author=youyuanwu> |
 | @josephwoodward | 13 | <https://github.com/go-openapi/runtime/commits?author=josephwoodward> |
 | @kenjones-cisco | 12 | <https://github.com/go-openapi/runtime/commits?author=kenjones-cisco> |
@@ -35,6 +35,7 @@
 | @bcomnes | 2 | <https://github.com/go-openapi/runtime/commits?author=bcomnes> |
 | @galaxie | 2 | <https://github.com/go-openapi/runtime/commits?author=galaxie> |
 | @anfernee | 2 | <https://github.com/go-openapi/runtime/commits?author=anfernee> |
+| @akutz | 1 | <https://github.com/go-openapi/runtime/commits?author=akutz> |
 | @wahabmk | 1 | <https://github.com/go-openapi/runtime/commits?author=wahabmk> |
 | @vearutop | 1 | <https://github.com/go-openapi/runtime/commits?author=vearutop> |
 | @tschaub | 1 | <https://github.com/go-openapi/runtime/commits?author=tschaub> |
@@ -44,11 +45,10 @@
 | @seanprince | 1 | <https://github.com/go-openapi/runtime/commits?author=seanprince> |
 | @rodriguise | 1 | <https://github.com/go-openapi/runtime/commits?author=rodriguise> |
 | @petrkotas | 1 | <https://github.com/go-openapi/runtime/commits?author=petrkotas> |
-| @fpawel | 1 | <https://github.com/go-openapi/runtime/commits?author=fpawel> |
+| @NotAFlightRisk | 1 | <https://github.com/go-openapi/runtime/commits?author=NotAFlightRisk> |
 | @maxatome | 1 | <https://github.com/go-openapi/runtime/commits?author=maxatome> |
-| @aleksandr-vin | 1 | <https://github.com/go-openapi/runtime/commits?author=aleksandr-vin> |
-| @akutz | 1 | <https://github.com/go-openapi/runtime/commits?author=akutz> |
 | @yabberyabber | 1 | <https://github.com/go-openapi/runtime/commits?author=yabberyabber> |
+| @baimocn | 1 | <https://github.com/go-openapi/runtime/commits?author=baimocn> |
 | @elv-gilles | 1 | <https://github.com/go-openapi/runtime/commits?author=elv-gilles> |
 | @gregmarr | 1 | <https://github.com/go-openapi/runtime/commits?author=gregmarr> |
 | @jwalter1-quest | 1 | <https://github.com/go-openapi/runtime/commits?author=jwalter1-quest> |
@@ -58,6 +58,7 @@
 | @tte | 1 | <https://github.com/go-openapi/runtime/commits?author=tte> |
 | @martian4202 | 1 | <https://github.com/go-openapi/runtime/commits?author=martian4202> |
 | @yan-zhuang | 1 | <https://github.com/go-openapi/runtime/commits?author=yan-zhuang> |
+| @aleksandr-vin | 1 | <https://github.com/go-openapi/runtime/commits?author=aleksandr-vin> |
 | @azylman | 1 | <https://github.com/go-openapi/runtime/commits?author=azylman> |
 | @anasmuhmd | 1 | <https://github.com/go-openapi/runtime/commits?author=anasmuhmd> |
 | @ArFe | 1 | <https://github.com/go-openapi/runtime/commits?author=ArFe> |
